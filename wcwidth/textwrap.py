@@ -352,7 +352,9 @@ class SequenceTextWrapper(textwrap.TextWrapper):
                     break
 
             # Handle chunk that's too long for any line
-            if chunks and self._width(chunks[-1]) > line_width:
+            if (chunks
+                    and not (self.line_break == 'unicode' and chunks[-1] in _MANDATORY_BREAKS)
+                    and self._width(chunks[-1]) > line_width):
                 self._handle_long_word(
                     chunks, current_line, current_width, line_width
                 )

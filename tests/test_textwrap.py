@@ -366,6 +366,7 @@ def test_wrap_invalid_line_break():
         wrap('x', 5, line_break='bogus')
 
 
+@pytest.mark.parametrize('control_codes', ['parse', 'strict'])
 @pytest.mark.parametrize('text,expected', [
     ('a\nb', ['a', 'b']),
     ('a\r\nb', ['a', 'b']),
@@ -376,8 +377,8 @@ def test_wrap_invalid_line_break():
     ('\n', []),
     ('\r\n', []),
 ])
-def test_wrap_mandatory_breaks(text, expected):
-    assert wrap(text, 10, replace_whitespace=False) == expected
+def test_wrap_mandatory_breaks(text, expected, control_codes):
+    assert wrap(text, 10, replace_whitespace=False, control_codes=control_codes) == expected
 
 
 @pytest.mark.parametrize('text,expected', [
