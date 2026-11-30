@@ -2,7 +2,11 @@
 History
 =======
 
-0.9.5 *unreleased*
+0.9.6 *unreleased*
+  * **Bugfix** libwcwidth wrap allocation failures no longer leak or call ``memcpy`` on NULL;
+    C11 tests run under ASan and UBSan `PR #336`_.
+
+0.9.5 *2026-11-21*
   * **New** `iter_line_breaks()`_ in Python and ``wcwidth_linebreak_breaks_u32()`` in libwcwidth,
     following `UAX #14`_ line breaking.  ``wcwidth_linebreak_breaks_u32()`` takes a ``hyphens``
     argument, and libwcwidth adds ``line_break`` and ``break_on_hyphens`` fields to
@@ -367,6 +371,7 @@ https://www.cl.cam.ac.uk/~mgk25/ucs/wcwidth.c::
 .. _`PR #321`: https://github.com/jquast/wcwidth/pull/321
 .. _`PR #325`: https://github.com/jquast/wcwidth/pull/325
 .. _`PR #329`: https://github.com/jquast/wcwidth/pull/329
+.. _`PR #336`: https://github.com/jquast/wcwidth/pull/336
 .. _`Issue #101`: https://github.com/jquast/wcwidth/issues/101
 .. _`Issue #155`: https://github.com/jquast/wcwidth/issues/155
 .. _`Issue #211`: https://github.com/jquast/wcwidth/issues/211
