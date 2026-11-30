@@ -1,5 +1,5 @@
 /*
- * UTF-8 validation as a table driven automaton.
+ * UTF-8 validation by Orson Peters, https://orlp.net/blog/utf8-dfa/
  *
  * The transition table maps a byte to a 32 bit word.  A state is the low five
  * bits of such a word, so one transition is a table lookup and a shift:
@@ -10,7 +10,7 @@
  * twenty invalid states are required to stay invalid on every byte, so a
  * validity test is one bit test of UTF8_DFA_VALID.  The special states for
  * E0, ED, F0 and F4 reject overlong forms, surrogates and values above
- * U+10FFFF.  See https://orlp.net/blog/utf8-dfa/ for the construction.
+ * U+10FFFF
  *
  * Validation runs two interleaved automata over a 32 byte window that overlap
  * by four bytes, the longest codepoint.  The first run starts from the real
