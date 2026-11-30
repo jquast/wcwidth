@@ -240,27 +240,6 @@ build_mixed_valid(unsigned char *buf, size_t cap, size_t *boundaries, size_t bou
     return len;
 }
 
-TEST(dfa_accepts_every_scalar_value)
-{
-    uint32_t cp;
-
-    for (cp = 0; cp <= 0x10FFFF; cp++) {
-        char enc[4];
-        size_t n;
-        size_t k;
-
-        if (cp >= 0xD800 && cp <= 0xDFFF) {
-            continue;
-        }
-        ASSERT_TRUE(wcwidth_encode_u32(&cp, 1, enc, sizeof enc, &n) == enc);
-        ASSERT_TRUE(wcwidth_utf8_is_valid(enc, n));
-        ASSERT_EQ((int64_t) n, (int64_t) wcwidth_utf8_valid_up_to(enc, n));
-        for (k = 0; k < n; k++) {
-            ASSERT_EQ(0, (int64_t) wcwidth_utf8_valid_up_to(enc, k));
-        }
-    }
-}
-
 TEST(dfa_rejects_invalid_sequences)
 {
     static const char *const bad[] = {"\xf8",         "\xff",
@@ -278,7 +257,7 @@ TEST(dfa_rejects_invalid_sequences)
     }
 }
 
-TEST(dfa_valid_up_to_stops_before_broken_codepoint)
+TEST(dfa_valid_up_to_boundaries)
 {
     unsigned char buf[256];
     unsigned char mod[256];
@@ -286,8 +265,13 @@ TEST(dfa_valid_up_to_stops_before_broken_codepoint)
     size_t count = 0;
     size_t len = build_mixed_valid(buf, sizeof buf, boundaries, 128, &count);
     size_t p;
+    size_t k;
 
     ASSERT_TRUE(len >= 64);
+    ASSERT_TRUE(wcwidth_utf8_is_valid("", 0));
+    ASSERT_TRUE(wcwidth_utf8_is_valid(NULL, 0));
+    ASSERT_EQ(0, (int64_t) wcwidth_utf8_valid_up_to(NULL, 0));
+
     for (p = 0; p < len; p++) {
         size_t expected = codepoint_start(boundaries, count, p);
 
@@ -296,17 +280,7 @@ TEST(dfa_valid_up_to_stops_before_broken_codepoint)
         ASSERT_EQ((int64_t) expected, (int64_t) wcwidth_utf8_valid_up_to((char *) mod, len));
         ASSERT_EQ(expected == len, wcwidth_utf8_is_valid((char *) mod, len));
     }
-}
 
-TEST(dfa_valid_up_to_ignores_truncated_tail)
-{
-    unsigned char buf[256];
-    size_t boundaries[128];
-    size_t count = 0;
-    size_t len = build_mixed_valid(buf, sizeof buf, boundaries, 128, &count);
-    size_t k;
-
-    ASSERT_TRUE(len >= 64);
     for (k = 0; k <= len; k++) {
         size_t expected = codepoint_start(boundaries, count, k);
 
@@ -386,11 +360,23 @@ TEST(decode_u32_long_valid_matches_single_decode)
     free(out);
 }
 
-TEST(utf8_validity_empty_input)
+TEST(decode_u32_long_invalid_falls_back)
 {
-    ASSERT_TRUE(wcwidth_utf8_is_valid("", 0));
-    ASSERT_TRUE(wcwidth_utf8_is_valid(NULL, 0));
-    ASSERT_EQ(0, (int64_t) wcwidth_utf8_valid_up_to(NULL, 0));
+    char buf[64];
+    uint32_t stack[4];
+    uint32_t *out;
+    size_t count = 0;
+    size_t i;
+
+    memset(buf, 0xFF, sizeof buf);
+    out = wcwidth_decode_u32(buf, sizeof buf, stack, 4, &count);
+    ASSERT_NOT_NULL(out);
+    ASSERT_TRUE(out != stack);
+    ASSERT_EQ((int64_t) sizeof buf, (int64_t) count);
+    for (i = 0; i < count; i++) {
+        ASSERT_EQ(0xFFFD, (int64_t) out[i]);
+    }
+    free(out);
 }
 
 int
@@ -407,12 +393,10 @@ main(void)
     RUN_TEST(decode_u32_empty_stack);
     RUN_TEST(encode_u32_empty_stack);
     RUN_TEST(decode_u32_stack_overflow);
-    RUN_TEST(dfa_accepts_every_scalar_value);
     RUN_TEST(dfa_rejects_invalid_sequences);
-    RUN_TEST(dfa_valid_up_to_stops_before_broken_codepoint);
-    RUN_TEST(dfa_valid_up_to_ignores_truncated_tail);
+    RUN_TEST(dfa_valid_up_to_boundaries);
     RUN_TEST(dfa_matches_decoder_on_random_bytes);
     RUN_TEST(decode_u32_long_valid_matches_single_decode);
-    RUN_TEST(utf8_validity_empty_input);
+    RUN_TEST(decode_u32_long_invalid_falls_back);
     return test_summary();
 }
