@@ -18,8 +18,8 @@ extern "C" {
 
 #define WCWIDTH_VERSION_MAJOR 0
 #define WCWIDTH_VERSION_MINOR 9
-#define WCWIDTH_VERSION_PATCH 5
-#define WCWIDTH_VERSION "0.9.5"
+#define WCWIDTH_VERSION_PATCH 6
+#define WCWIDTH_VERSION "0.9.6"
 
 /* Unicode version the library tables were generated from. */
 #define WCWIDTH_UNICODE_VERSION "18.0.0"

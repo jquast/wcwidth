@@ -10,7 +10,7 @@ name = "wcwidth"
 # Stamped into __init__.py and wcwidth_config.h by bin/update-tables.py or you can
 # duplicate it there manually.
 # STOP! Does this release change C11 ABI? Check SOVERSION in libwcwidth/CMakeLists.txt
-version = "0.9.5"
+version = "0.9.6"
 description = "Measures the displayed width of unicode strings in a terminal"
 readme = "README.rst"
 keywords = [

@@ -226,6 +226,24 @@ sc_textwrap(void)
     free(out);
 
     opts = WCWIDTH_WRAP_OPTS_DEFAULT;
+    opts.width = 5;
+    opts.line_break = WCWIDTH_LINE_BREAK_ASCII;
+    wcwidth_wrap_u8("aa bb \x1b[31mcc\x1b[0m dd", 20, &opts, &out, &len);
+    free(out);
+
+    {
+        char word[69];
+
+        memset(word, 'a', 64);
+        memcpy(word + 64, "\x1b[31m", 5);
+        opts = WCWIDTH_WRAP_OPTS_DEFAULT;
+        opts.width = 5;
+        opts.line_break = WCWIDTH_LINE_BREAK_ASCII;
+        wcwidth_wrap_u8(word, sizeof word, &opts, &out, &len);
+        free(out);
+    }
+
+    opts = WCWIDTH_WRAP_OPTS_DEFAULT;
     opts.width = 10;
     wcwidth_wrap_u8(long_word, sizeof(long_word) - 1, &opts, &out, &len);
     free(out);

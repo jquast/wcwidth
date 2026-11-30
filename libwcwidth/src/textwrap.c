@@ -596,8 +596,10 @@ _split(const char *text, size_t text_len, const wcwidth_wrap_opts_t *opts, chunk
     }
     else {
         sbuf_init(&proc);
-        if (!sbuf_append(&proc, text, text_len))
+        if (!sbuf_append(&proc, text, text_len)) {
+            sbuf_free(&proc);
             return false;
+        }
     }
 
     if (opts->replace_whitespace) {
@@ -622,7 +624,8 @@ _split(const char *text, size_t text_len, const wcwidth_wrap_opts_t *opts, chunk
     while (i < proc.len) {
         if (proc.data[i] == ' ') {
             if (word.len > 0) {
-                cl_push(out, word.data, word.len);
+                if (!cl_push(out, word.data, word.len))
+                    goto fail;
                 word.len = 0;
             }
             /* group consecutive spaces */
@@ -630,7 +633,8 @@ _split(const char *text, size_t text_len, const wcwidth_wrap_opts_t *opts, chunk
                 size_t sp_start = i;
                 while (i < proc.len && proc.data[i] == ' ')
                     i++;
-                cl_push(out, proc.data + sp_start, i - sp_start);
+                if (!cl_push(out, proc.data + sp_start, i - sp_start))
+                    goto fail;
             }
         }
         else if (proc.data[i] == ESC) {
@@ -638,20 +642,27 @@ _split(const char *text, size_t text_len, const wcwidth_wrap_opts_t *opts, chunk
                 .type = WCWIDTH_ESC_UNRECOGNIZED, .start = proc.data + i, .length = 1};
             bool ok = wcwidth_escape_classify(proc.data, proc.len, i, &r);
             WCWIDTH_ASSERT(ok);
-            sbuf_append(&word, r.start, r.length);
+            if (!sbuf_append(&word, r.start, r.length))
+                goto fail;
             i += r.length;
         }
         else {
-            sbuf_append(&word, proc.data + i, 1);
+            if (!sbuf_append(&word, proc.data + i, 1))
+                goto fail;
             i++;
         }
     }
-    if (word.len > 0)
-        cl_push(out, word.data, word.len);
+    if (word.len > 0 && !cl_push(out, word.data, word.len))
+        goto fail;
 
     sbuf_free(&word);
     sbuf_free(&proc);
     return true;
+
+fail:
+    sbuf_free(&word);
+    sbuf_free(&proc);
+    return false;
 }
 
 static size_t
@@ -1095,7 +1106,9 @@ _wrap_chunks(chunklist_t *chunks, const wcwidth_wrap_opts_t *opts, lines_t *line
                         if (fits) {
                             char *np = malloc(prev.len + strlen(opts->placeholder) + 1);
                             if (np != NULL) {
-                                memcpy(np, prev.data, prev.len);
+                                /* sbuf keeps data NULL until the first append. */
+                                if (prev.len > 0)
+                                    memcpy(np, prev.data, prev.len);
                                 strcpy(np + prev.len, opts->placeholder);
                                 free(pr);
                                 lines->data[lines->count - 1] = np;
@@ -1167,8 +1180,10 @@ _wrap_to_buffer(const char *text, size_t text_len, const wcwidth_wrap_opts_t *op
 
     cl_init(&chunks);
 
-    if (!_split(text, text_len, opts, &chunks))
+    if (!_split(text, text_len, opts, &chunks)) {
+        cl_free(&chunks);
         return -1;
+    }
 
     /* Non-empty text always yields at least one chunk: words and escapes are
      * appended to a word chunk, and spaces form their own chunk. */
