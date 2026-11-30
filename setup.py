@@ -83,6 +83,7 @@ _EXT_SOURCES = [
     "libwcwidth/src/text_sizing.c",
     "libwcwidth/src/terminal_override.c",
     "libwcwidth/src/utf8.c",
+    "libwcwidth/src/utf8_dfa.c",
     "libwcwidth/src/wcwidth_assert.c",
     "libwcwidth/src/linebreak.c",
     "libwcwidth/src/tables/table_wide.c",
