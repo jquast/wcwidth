@@ -614,7 +614,7 @@ TEST(wrap_max_lines_placeholder_escapes)
 
     o.width = 5;
     o.max_lines = 2;
-    ASSERT_EQ(0, wcwidth_wrap_u8("\x1b[31maa bb cc dd ee ff\x1b[0m", 28, &o, &out, &len));
+    ASSERT_EQ(0, wcwidth_wrap_u8("\x1b[31maa bb cc dd ee ff\x1b[0m", 26, &o, &out, &len));
     check_lines(out, len, exp, 2);
     free(out);
 

@@ -246,8 +246,8 @@ jobs:
         run: |
           python -Im tox -e py314
 
-  # Sanitizers instrument the C extension; the Python-free valgrind run lives in the
-  # libwcwidth job below.
+  # Sanitizers instrument the C extension here; the C11 tests run under ASan/UBSan
+  # and valgrind in the libwcwidth job below.
   sanitize:
     name: ASan/UBSan
     runs-on: ubuntu-latest
@@ -284,6 +284,17 @@ jobs:
           cmake -B libwcwidth/build-cmake -S libwcwidth
           cmake --build libwcwidth/build-cmake
           ctest --test-dir libwcwidth/build-cmake --output-on-failure
+
+      # test_oom only reaches its failing-allocator paths when linked against the
+      # wcwidth_oom target, and only ASan sees a read past a global.  Run the CMake
+      # suite instrumented so both are covered.
+      - name: Build and test with CMake under ASan/UBSan
+        run: |
+          cmake -B libwcwidth/build-sanitize -S libwcwidth \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -O1 -g" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+          cmake --build libwcwidth/build-sanitize
+          ASAN_OPTIONS=detect_leaks=1 ctest --test-dir libwcwidth/build-sanitize --output-on-failure
 
       - name: Install valgrind
         run: sudo apt-get update && sudo apt-get install -y valgrind
