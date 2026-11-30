@@ -98,6 +98,74 @@ wcwidth_utf8_decode_single(const char *s, size_t len, uint32_t *cp_out)
     return expected;
 }
 
+/*
+ * Decode *n* bytes that wcwidth_utf8_is_valid() has accepted.  Uses *stack*
+ * when the codepoints fit, otherwise allocates the exact count.  Returns NULL
+ * and sets *count to 0 on allocation failure.
+ */
+static uint32_t *
+decode_valid_utf8(const char *utf8, size_t n, uint32_t *stack, size_t stack_cap, size_t *count)
+{
+    uint32_t *out = stack;
+    size_t cap = (stack != NULL) ? stack_cap : 0;
+    size_t used = 0;
+    size_t pos = 0;
+
+    if (n > cap) {
+        size_t need = 0;
+        size_t i;
+
+        for (i = 0; i < n; i++) {
+            need += (((unsigned char) utf8[i] & 0xC0) != 0x80);
+        }
+        if (need > cap) {
+            uint32_t *nd;
+
+#if SIZE_MAX <= UINT32_MAX
+            if (need > SIZE_MAX / sizeof(uint32_t)) {
+                *count = 0;
+                return NULL;
+            }
+#endif
+            nd = (uint32_t *) malloc(need * sizeof(uint32_t));
+            if (nd == NULL) {
+                *count = 0;
+                return NULL;
+            }
+            out = nd;
+        }
+    }
+
+    while (pos < n) {
+        unsigned char c = (unsigned char) utf8[pos];
+
+        if (c < 0x80) {
+            out[used++] = c;
+            pos += 1;
+        }
+        else if (c < 0xE0) {
+            out[used++] = ((uint32_t) (c & 0x1F) << 6) | ((unsigned char) utf8[pos + 1] & 0x3Fu);
+            pos += 2;
+        }
+        else if (c < 0xF0) {
+            out[used++] = ((uint32_t) (c & 0x0F) << 12)
+                          | ((uint32_t) ((unsigned char) utf8[pos + 1] & 0x3F) << 6)
+                          | ((unsigned char) utf8[pos + 2] & 0x3Fu);
+            pos += 3;
+        }
+        else {
+            out[used++] = ((uint32_t) (c & 0x07) << 18)
+                          | ((uint32_t) ((unsigned char) utf8[pos + 1] & 0x3F) << 12)
+                          | ((uint32_t) ((unsigned char) utf8[pos + 2] & 0x3F) << 6)
+                          | ((unsigned char) utf8[pos + 3] & 0x3Fu);
+            pos += 4;
+        }
+    }
+
+    *count = used;
+    return out;
+}
+
 uint32_t *
 wcwidth_decode_u32(const char *utf8, size_t n, uint32_t *stack, size_t stack_cap, size_t *count)
 {
@@ -106,6 +174,10 @@ wcwidth_decode_u32(const char *utf8, size_t n, uint32_t *stack, size_t stack_cap
     size_t cap = (stack != NULL) ? stack_cap : 0;
     size_t used = 0;
     size_t pos = 0;
+
+    if (n >= 32 && wcwidth_utf8_is_valid(utf8, n)) {
+        return decode_valid_utf8(utf8, n, stack, stack_cap, count);
+    }
 
     while (pos < n) {
         uint32_t ucs;
