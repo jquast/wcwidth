@@ -4,12 +4,31 @@
 #ifndef WCWIDTH_UTF8_H
 #define WCWIDTH_UTF8_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/*
+ * Length of the longest prefix of *s* that is complete, valid UTF-8.
+ *
+ * On success the return value is *len*.  When *s* holds invalid or truncated
+ * bytes, the return value is the offset of the first byte that is not part of
+ * a complete codepoint, so a replacement character can be inserted there.
+ * Reads at most *len* bytes; *s* may be NULL when *len* is 0.
+ */
+size_t wcwidth_utf8_valid_up_to(const char *s, size_t len);
+
+/*
+ * Return true when all *len* bytes of *s* are valid UTF-8.
+ *
+ * Accepts exactly the byte sequences that wcwidth_utf8_decode_single() decodes
+ * without producing U+FFFD.
+ */
+bool wcwidth_utf8_is_valid(const char *s, size_t len);
 
 /*
  * Decode one UTF-8 codepoint from *s* (at most *len* bytes).  Returns the

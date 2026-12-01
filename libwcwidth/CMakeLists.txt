@@ -40,6 +40,7 @@ set(LIBWCWIDTH_SOURCES
     src/text_sizing.c
     src/terminal_override.c
     src/utf8.c
+    src/utf8_dfa.c
     src/wcwidth_assert.c
     src/linebreak.c
     # Generated tables
