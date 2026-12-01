@@ -285,6 +285,40 @@ TEST(wrap_trailing_escape_after_dropped_space)
     free(out);
 }
 
+TEST(wrap_trailing_space_before_long_styled_word)
+{
+    char *out;
+    size_t len;
+    wcwidth_wrap_opts_t o = WCWIDTH_WRAP_OPTS_DEFAULT;
+    const char *exp[] = {"a\x1b[31m", "lo", "ng", "wo", "rd\x1b[0m"};
+    const char *keep[] = {"a \x1b[31m", "lo", "ng", "wo", "rd\x1b[0m"};
+
+    o.width = 2;
+    ASSERT_EQ(0, wcwidth_wrap_u8("a \x1b[31mlongword\x1b[0m", 19, &o, &out, &len));
+    check_lines(out, len, exp, 5);
+    free(out);
+
+    o = WCWIDTH_WRAP_OPTS_DEFAULT;
+    o.width = 2;
+    o.drop_whitespace = false;
+    ASSERT_EQ(0, wcwidth_wrap_u8("a \x1b[31mlongword\x1b[0m", 19, &o, &out, &len));
+    check_lines(out, len, keep, 5);
+    free(out);
+}
+
+TEST(wrap_style_only_input)
+{
+    char *out;
+    size_t len;
+    wcwidth_wrap_opts_t o = WCWIDTH_WRAP_OPTS_DEFAULT;
+    const char *exp[] = {"\x1b[31m"};
+
+    o.width = 2;
+    ASSERT_EQ(0, wcwidth_wrap_u8("\x1b[31m", 5, &o, &out, &len));
+    check_lines(out, len, exp, 1);
+    free(out);
+}
+
 TEST(wrap_escape_appended_to_last_chunk)
 {
     char *out;

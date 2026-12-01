@@ -3,10 +3,14 @@ History
 =======
 
 0.9.6 *unreleased*
+  * **Bugfix** `wrap()`_ no longer leaves whitespace before a trailing style sequence when
+    ``drop_whitespace=True``, in Python and libwcwidth, `Issue #332`_.
+  * **Bugfix** `wrap()`_ with ``control_codes='strict'`` no longer raises on mandatory line
+    breaks such as ``\n`` in ``line_break='unicode'``, `PR #335`_.
+  * **Bugfix** libwcwidth wrap allocation failures no longer leak or call ``memcpy`` on NULL,
+    `PR #336`_.
   * **Improved** performance of libwcwidth ``wcwidth_decode_u32()`` and ``wcswidth_u8()``,
     approximately 10% faster `ljust()`_, `rjust()`_, `center()`_, `clip()`_, `PR #338`_.
-  * **Bugfix** libwcwidth wrap allocation failures no longer leak or call ``memcpy`` on NULL;
-    C11 tests run under ASan and UBSan `PR #336`_.
 
 0.9.5 *2026-11-21*
   * **New** `iter_line_breaks()`_ in Python and ``wcwidth_linebreak_breaks_u32()`` in libwcwidth,
@@ -373,11 +377,13 @@ https://www.cl.cam.ac.uk/~mgk25/ucs/wcwidth.c::
 .. _`PR #321`: https://github.com/jquast/wcwidth/pull/321
 .. _`PR #325`: https://github.com/jquast/wcwidth/pull/325
 .. _`PR #329`: https://github.com/jquast/wcwidth/pull/329
+.. _`PR #335`: https://github.com/jquast/wcwidth/pull/335
 .. _`PR #336`: https://github.com/jquast/wcwidth/pull/336
 .. _`PR #338`: https://github.com/jquast/wcwidth/pull/337
 .. _`Issue #101`: https://github.com/jquast/wcwidth/issues/101
 .. _`Issue #155`: https://github.com/jquast/wcwidth/issues/155
 .. _`Issue #211`: https://github.com/jquast/wcwidth/issues/211
+.. _`Issue #332`: https://github.com/jquast/wcwidth/issues/332
 .. _`jquast/ucs-detect`: https://github.com/jquast/ucs-detect
 .. _`Avram Lubkin`: https://github.com/avylove
 .. _`jacobsandlund/uucode`: https://github.com/jacobsandlund/uucode
