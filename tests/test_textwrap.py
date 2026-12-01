@@ -283,12 +283,7 @@ def test_wrap_matches_stdlib(kwargs, width):
     )
     wrapper = SequenceTextWrapper(width=width, **kwargs)
     assert wrapper.wrap(pgraph) == expected
-    # For colored text, strip sequences
     colored_result = [_strip(line) for line in wrapper.wrap(pgraph_colored)]
-    if kwargs.get('drop_whitespace'):
-        # normalize trailing whitespace, rstrip when drop_whitespace is True
-        # matches CPython #140627 fix
-        colored_result = [line.rstrip() for line in colored_result]
     assert colored_result == expected
 
 
@@ -783,6 +778,43 @@ def test_wrap_drops_leading_whitespace_only_lines(text):
     """All-whitespace first lines are discarded."""
     assert wrap(text, width=1) == list('hello')
     assert wrap(text, width=1, drop_whitespace=False) == list(text)
+
+
+@pytest.mark.parametrize('line_break', ['unicode', 'ascii'])
+@pytest.mark.parametrize('propagate_sgr,expected', [
+    (True, [f'a{SGR_RED}{SGR_RESET}'] + [
+        f'{SGR_RED}{part}{SGR_RESET}' for part in ('lo', 'ng', 'wo', 'rd')]),
+    (False, [f'a{SGR_RED}', 'lo', 'ng', 'wo', f'rd{SGR_RESET}']),
+])
+def test_wrap_drops_trailing_space_before_style(line_break, propagate_sgr, expected):
+    """A zero-width style prefix must not hide the preceding trailing space."""
+    text = f'a {SGR_RED}longword{SGR_RESET}'
+    assert wrap(text, 2, line_break=line_break, propagate_sgr=propagate_sgr) == expected
+
+
+@pytest.mark.parametrize('line_break', ['unicode', 'ascii'])
+@pytest.mark.parametrize('propagate_sgr', [True, False])
+def test_wrap_keeps_trailing_space_when_requested(line_break, propagate_sgr):
+    """Disabling whitespace dropping preserves the space before a style prefix."""
+    text = f'a {SGR_RED}longword{SGR_RESET}'
+    result = wrap(text, 2, line_break=line_break, propagate_sgr=propagate_sgr,
+                  drop_whitespace=False)
+    assert [_strip(line) for line in result] == ['a ', 'lo', 'ng', 'wo', 'rd']
+
+
+@pytest.mark.parametrize('propagate_sgr,expected', [
+    (True, f'{SGR_RED}{SGR_RESET}'),
+    (False, SGR_RED),
+])
+def test_wrap_keeps_sequence_only_input(propagate_sgr, expected):
+    """Trimming visible spaces must not discard input containing only sequences."""
+    assert wrap(SGR_RED, 2, propagate_sgr=propagate_sgr) == [expected]
+
+
+def test_wrap_keeps_style_after_word_without_trailing_space():
+    """The visible whitespace check leaves a line ending in a word unchanged."""
+    assert wrap(f'a{SGR_RED}longword{SGR_RESET}', 1, propagate_sgr=False) == [
+        f'a{SGR_RED}', 'l', 'o', 'n', 'g', 'w', 'o', 'r', f'd{SGR_RESET}']
 
 
 def test_iter_graphemes_import_error_fallback():

@@ -3,6 +3,8 @@ History
 =======
 
 0.9.6 *unreleased*
+  * **Bugfix** `wrap()`_ no longer leaves whitespace before a trailing style sequence when
+    ``drop_whitespace=True``, in Python and libwcwidth, `Issue #332`_.
   * **Bugfix** libwcwidth wrap allocation failures no longer leak or call ``memcpy`` on NULL;
     C11 tests run under ASan and UBSan `PR #336`_.
 
@@ -375,6 +377,7 @@ https://www.cl.cam.ac.uk/~mgk25/ucs/wcwidth.c::
 .. _`Issue #101`: https://github.com/jquast/wcwidth/issues/101
 .. _`Issue #155`: https://github.com/jquast/wcwidth/issues/155
 .. _`Issue #211`: https://github.com/jquast/wcwidth/issues/211
+.. _`Issue #332`: https://github.com/jquast/wcwidth/issues/332
 .. _`jquast/ucs-detect`: https://github.com/jquast/ucs-detect
 .. _`Avram Lubkin`: https://github.com/avylove
 .. _`jacobsandlund/uucode`: https://github.com/jacobsandlund/uucode
