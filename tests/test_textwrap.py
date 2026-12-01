@@ -283,12 +283,7 @@ def test_wrap_matches_stdlib(kwargs, width):
     )
     wrapper = SequenceTextWrapper(width=width, **kwargs)
     assert wrapper.wrap(pgraph) == expected
-    # For colored text, strip sequences
     colored_result = [_strip(line) for line in wrapper.wrap(pgraph_colored)]
-    if kwargs.get('drop_whitespace'):
-        # normalize trailing whitespace, rstrip when drop_whitespace is True
-        # matches CPython #140627 fix
-        colored_result = [line.rstrip() for line in colored_result]
     assert colored_result == expected
 
 
@@ -366,18 +361,36 @@ def test_wrap_invalid_line_break():
         wrap('x', 5, line_break='bogus')
 
 
+@pytest.mark.parametrize('control_codes', ['parse', 'strict'])
 @pytest.mark.parametrize('text,expected', [
     ('a\nb', ['a', 'b']),
     ('a\r\nb', ['a', 'b']),
     ('a\rb', ['a', 'b']),
+    ('a\vb', ['a', 'b']),
+    ('a\fb', ['a', 'b']),
+    ('a\u0085b', ['a', 'b']),
     ('a\n\nb', ['a', 'b']),
     ('a\u2028b', ['a', 'b']),
     ('a\u2029b', ['a', 'b']),
     ('\n', []),
     ('\r\n', []),
 ])
-def test_wrap_mandatory_breaks(text, expected):
-    assert wrap(text, 10, replace_whitespace=False) == expected
+def test_wrap_mandatory_breaks(text, expected, control_codes):
+    assert wrap(text, 10, replace_whitespace=False, control_codes=control_codes) == expected
+
+
+@pytest.mark.parametrize('text', [
+    'a\nb', 'a\rb', 'a\r\nb', 'a\vb', 'a\fb', 'a\u0085b',
+])
+def test_wrap_ascii_strict_control_codes_raise(text):
+    with pytest.raises(ValueError):
+        wrap(text, 10, replace_whitespace=False, line_break='ascii', control_codes='strict')
+
+
+@pytest.mark.parametrize('text', ['a\u2028b', 'a\u2029b'])
+def test_wrap_ascii_strict_unicode_separators_do_not_raise(text):
+    assert wrap(text, 10, replace_whitespace=False, line_break='ascii',
+                control_codes='strict') == [text]
 
 
 @pytest.mark.parametrize('text,expected', [
@@ -783,6 +796,43 @@ def test_wrap_drops_leading_whitespace_only_lines(text):
     """All-whitespace first lines are discarded."""
     assert wrap(text, width=1) == list('hello')
     assert wrap(text, width=1, drop_whitespace=False) == list(text)
+
+
+@pytest.mark.parametrize('line_break', ['unicode', 'ascii'])
+@pytest.mark.parametrize('propagate_sgr,expected', [
+    (True, [f'a{SGR_RED}{SGR_RESET}'] + [
+        f'{SGR_RED}{part}{SGR_RESET}' for part in ('lo', 'ng', 'wo', 'rd')]),
+    (False, [f'a{SGR_RED}', 'lo', 'ng', 'wo', f'rd{SGR_RESET}']),
+])
+def test_wrap_drops_trailing_space_before_style(line_break, propagate_sgr, expected):
+    """A zero-width style prefix must not hide the preceding trailing space."""
+    text = f'a {SGR_RED}longword{SGR_RESET}'
+    assert wrap(text, 2, line_break=line_break, propagate_sgr=propagate_sgr) == expected
+
+
+@pytest.mark.parametrize('line_break', ['unicode', 'ascii'])
+@pytest.mark.parametrize('propagate_sgr', [True, False])
+def test_wrap_keeps_trailing_space_when_requested(line_break, propagate_sgr):
+    """Disabling whitespace dropping preserves the space before a style prefix."""
+    text = f'a {SGR_RED}longword{SGR_RESET}'
+    result = wrap(text, 2, line_break=line_break, propagate_sgr=propagate_sgr,
+                  drop_whitespace=False)
+    assert [_strip(line) for line in result] == ['a ', 'lo', 'ng', 'wo', 'rd']
+
+
+@pytest.mark.parametrize('propagate_sgr,expected', [
+    (True, f'{SGR_RED}{SGR_RESET}'),
+    (False, SGR_RED),
+])
+def test_wrap_keeps_sequence_only_input(propagate_sgr, expected):
+    """Trimming visible spaces must not discard input containing only sequences."""
+    assert wrap(SGR_RED, 2, propagate_sgr=propagate_sgr) == [expected]
+
+
+def test_wrap_keeps_style_after_word_without_trailing_space():
+    """The visible whitespace check leaves a line ending in a word unchanged."""
+    assert wrap(f'a{SGR_RED}longword{SGR_RESET}', 1, propagate_sgr=False) == [
+        f'a{SGR_RED}', 'l', 'o', 'n', 'g', 'w', 'o', 'r', f'd{SGR_RESET}']
 
 
 def test_iter_graphemes_import_error_fallback():
