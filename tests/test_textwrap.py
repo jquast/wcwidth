@@ -361,18 +361,36 @@ def test_wrap_invalid_line_break():
         wrap('x', 5, line_break='bogus')
 
 
+@pytest.mark.parametrize('control_codes', ['parse', 'strict'])
 @pytest.mark.parametrize('text,expected', [
     ('a\nb', ['a', 'b']),
     ('a\r\nb', ['a', 'b']),
     ('a\rb', ['a', 'b']),
+    ('a\vb', ['a', 'b']),
+    ('a\fb', ['a', 'b']),
+    ('a\u0085b', ['a', 'b']),
     ('a\n\nb', ['a', 'b']),
     ('a\u2028b', ['a', 'b']),
     ('a\u2029b', ['a', 'b']),
     ('\n', []),
     ('\r\n', []),
 ])
-def test_wrap_mandatory_breaks(text, expected):
-    assert wrap(text, 10, replace_whitespace=False) == expected
+def test_wrap_mandatory_breaks(text, expected, control_codes):
+    assert wrap(text, 10, replace_whitespace=False, control_codes=control_codes) == expected
+
+
+@pytest.mark.parametrize('text', [
+    'a\nb', 'a\rb', 'a\r\nb', 'a\vb', 'a\fb', 'a\u0085b',
+])
+def test_wrap_ascii_strict_control_codes_raise(text):
+    with pytest.raises(ValueError):
+        wrap(text, 10, replace_whitespace=False, line_break='ascii', control_codes='strict')
+
+
+@pytest.mark.parametrize('text', ['a\u2028b', 'a\u2029b'])
+def test_wrap_ascii_strict_unicode_separators_do_not_raise(text):
+    assert wrap(text, 10, replace_whitespace=False, line_break='ascii',
+                control_codes='strict') == [text]
 
 
 @pytest.mark.parametrize('text,expected', [
