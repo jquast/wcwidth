@@ -268,7 +268,8 @@ visible_rstrip_cut(const char *s, size_t len)
     while (i < len) {
         size_t seg_end;
         size_t vis_end;
-        if (s[i] == ESC && wcwidth_escape_classify(s, len, i, &er)) {
+        if (s[i] == ESC) {
+            wcwidth_escape_classify(s, len, i, &er);
             i += er.length;
             continue;
         }
@@ -295,7 +296,8 @@ rstrip_visible(sbuf_t *b)
     wcwidth_esc_result_t er;
 
     while (i < b->len) {
-        if (b->data[i] == ESC && wcwidth_escape_classify(b->data, b->len, i, &er)) {
+        if (b->data[i] == ESC) {
+            wcwidth_escape_classify(b->data, b->len, i, &er);
             memmove(b->data + dst, b->data + i, er.length);
             dst += er.length;
             i += er.length;
@@ -1059,7 +1061,9 @@ _wrap_chunks(chunklist_t *chunks, const wcwidth_wrap_opts_t *opts, lines_t *line
                         split_seqs(lc.data, lc.len, &st, &sq);
                         bool ws = (st.len > 0 && is_all_ws(st.data, st.len))
                                   || (st.len == 0 && dropped_whitespace);
-                        bool trailing_ws = (st.len > 0 && rstrip_len(st.data, st.len) < st.len);
+                        bool trailing_ws = false;
+                        if (st.len > 0)
+                            trailing_ws = rstrip_len(st.data, st.len) < st.len;
                         if (ws && sq.len > 0 && chunks->count > 0)
                             cl_prepend_last(chunks, sq.data, sq.len);
                         sbuf_free(&st);
