@@ -2,7 +2,7 @@
 History
 =======
 
-0.9.6 *unreleased*
+0.9.6 *2026-12-02*
   * **Bugfix** `wrap()`_ no longer leaves whitespace before a trailing style sequence when
     ``drop_whitespace=True``, in Python and libwcwidth, `Issue #332`_.
   * **Bugfix** `wrap()`_ with ``control_codes='strict'`` no longer raises on mandatory line
