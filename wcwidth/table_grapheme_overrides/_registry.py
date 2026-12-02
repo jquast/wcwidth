@@ -12,6 +12,7 @@ _REGISTRY = {
     'extraterm': 'a6ed02ec',
     'foot': 'dc5c5d4b',
     'ghostty': 'e2b75ee3',
+    'guacamole': '0460e7c9',
     'iterm2': 'd9127156',
     'kitty': 'f2715990',
     'konsole': '78f828e8',

@@ -264,7 +264,7 @@ _SET_WIDE_OVERRIDES_A912FF1E: dict[str, tuple[tuple[int, int], ...]] = {
     ),
 }
 
-# For terminals: st, urxvt, xterm
+# For terminals: guacamole, st, urxvt, xterm
 _SET_WIDE_OVERRIDES_AA063934: dict[str, tuple[tuple[int, int], ...]] = {
     'narrower': (
         (0x0fa6e, 0x0fa6f,),  # (nil)
@@ -394,6 +394,7 @@ WIDE_OVERRIDES: dict[str, dict[str, tuple[tuple[int, int], ...]]] = {
     'extraterm': _SET_WIDE_OVERRIDES_766614D8,
     'foot': _SET_WIDE_OVERRIDES_46612890,
     'ghostty': _SET_WIDE_OVERRIDES_CF30CE25,
+    'guacamole': _SET_WIDE_OVERRIDES_AA063934,
     'iterm2': _SET_WIDE_OVERRIDES_1C271C46,
     'kitty': _SET_WIDE_OVERRIDES_383629C7,
     'konsole': _SET_WIDE_OVERRIDES_3CBB3895,
@@ -413,7 +414,7 @@ WIDE_OVERRIDES: dict[str, dict[str, tuple[tuple[int, int], ...]]] = {
     'xterm.net': _SET_WIDE_OVERRIDES_7D53D5DB,
 }
 
-# For terminals: alacritty, apple_terminal, extraterm, foot, mintty, mlterm, putty, rio, st, terminology, termy, urxvt, vte, warp, wezterm, xterm, xterm.js
+# For terminals: alacritty, apple_terminal, extraterm, foot, guacamole, mintty, mlterm, putty, rio, st, terminology, termy, urxvt, vte, warp, wezterm, xterm, xterm.js
 _SET_SRI_OVERRIDES_6E5EF6CC: dict[str, tuple[tuple[int, int], ...]] = {
     'narrower': (
         (0x1f1e6, 0x1f1ff,),  # Regional Indicator Symbo..Regional Indicator Symbo
@@ -425,6 +426,7 @@ SRI_OVERRIDES: dict[str, dict[str, tuple[tuple[int, int], ...]]] = {
     'apple_terminal': _SET_SRI_OVERRIDES_6E5EF6CC,
     'extraterm': _SET_SRI_OVERRIDES_6E5EF6CC,
     'foot': _SET_SRI_OVERRIDES_6E5EF6CC,
+    'guacamole': _SET_SRI_OVERRIDES_6E5EF6CC,
     'mintty': _SET_SRI_OVERRIDES_6E5EF6CC,
     'mlterm': _SET_SRI_OVERRIDES_6E5EF6CC,
     'putty': _SET_SRI_OVERRIDES_6E5EF6CC,
@@ -462,7 +464,7 @@ SFZ_OVERRIDES: dict[str, dict[str, tuple[tuple[int, int], ...]]] = {
     'rio': _SET_SFZ_OVERRIDES_8DDFF0C4,
 }
 
-# For terminals: alacritty, apple_terminal, mlterm, putty, st, terminology, urxvt, vte, wezterm, xterm, xterm.js
+# For terminals: alacritty, apple_terminal, guacamole, mlterm, putty, st, terminology, urxvt, vte, wezterm, xterm, xterm.js
 _SET_VS16_OVERRIDES_F48531B2: dict[str, tuple[tuple[int, int], ...]] = {
     'narrower': (
         (0x00023, 0x00023,),  # Number Sign
@@ -584,6 +586,7 @@ _SET_VS16_OVERRIDES_F48531B2: dict[str, tuple[tuple[int, int], ...]] = {
 VS16_OVERRIDES: dict[str, dict[str, tuple[tuple[int, int], ...]]] = {
     'alacritty': _SET_VS16_OVERRIDES_F48531B2,
     'apple_terminal': _SET_VS16_OVERRIDES_F48531B2,
+    'guacamole': _SET_VS16_OVERRIDES_F48531B2,
     'mlterm': _SET_VS16_OVERRIDES_F48531B2,
     'putty': _SET_VS16_OVERRIDES_F48531B2,
     'st': _SET_VS16_OVERRIDES_F48531B2,
@@ -639,7 +642,7 @@ _SET_VS15_OVERRIDES_C90DACFE: dict[str, tuple[tuple[int, int], ...]] = {
     ),
 }
 
-# For terminals: alacritty, apple_terminal, contour, extraterm, iterm2, konsole, mlterm, putty, st, terminology, urxvt, vte, warp, wezterm, xterm, xterm.js
+# For terminals: alacritty, apple_terminal, contour, extraterm, guacamole, iterm2, konsole, mlterm, putty, st, terminology, urxvt, vte, warp, wezterm, xterm, xterm.js
 _SET_VS15_OVERRIDES_EC2D40AC: dict[str, tuple[tuple[int, int], ...]] = {
     'wider': (
         (0x0231a, 0x0231b,),  # Watch                   ..Hourglass
@@ -742,6 +745,7 @@ VS15_OVERRIDES: dict[str, dict[str, tuple[tuple[int, int], ...]]] = {
     'bobcat': _SET_VS15_OVERRIDES_72B9888B,
     'contour': _SET_VS15_OVERRIDES_EC2D40AC,
     'extraterm': _SET_VS15_OVERRIDES_EC2D40AC,
+    'guacamole': _SET_VS15_OVERRIDES_EC2D40AC,
     'iterm2': _SET_VS15_OVERRIDES_EC2D40AC,
     'konsole': _SET_VS15_OVERRIDES_EC2D40AC,
     'mlterm': _SET_VS15_OVERRIDES_EC2D40AC,
@@ -841,7 +845,7 @@ _SET_NARROW_OVERRIDES_8B501630: dict[str, tuple[tuple[int, int], ...]] = {
     ),
 }
 
-# For terminals: st, urxvt, xterm
+# For terminals: guacamole, st, urxvt, xterm
 _SET_NARROW_OVERRIDES_9BC01E8D: dict[str, tuple[tuple[int, int], ...]] = {
     'wider': (
         (0x03248, 0x0324f,),  # Circled Number Ten On Bl..Circled Number Eighty On
@@ -965,6 +969,7 @@ NARROW_OVERRIDES: dict[str, dict[str, tuple[tuple[int, int], ...]]] = {
     'bobcat': _SET_NARROW_OVERRIDES_B19CC1BB,
     'foot': _SET_NARROW_OVERRIDES_8B501630,
     'ghostty': _SET_NARROW_OVERRIDES_AD0BF614,
+    'guacamole': _SET_NARROW_OVERRIDES_9BC01E8D,
     'iterm2': _SET_NARROW_OVERRIDES_70997F54,
     'kitty': _SET_NARROW_OVERRIDES_4F7FBF42,
     'konsole': _SET_NARROW_OVERRIDES_3E5607A0,

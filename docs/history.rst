@@ -11,6 +11,7 @@ History
     `PR #336`_.
   * **Improved** performance of libwcwidth ``wcwidth_decode_u32()`` and ``wcswidth_u8()``,
     approximately 10% faster `ljust()`_, `rjust()`_, `center()`_, `clip()`_, `PR #338`_.
+  * **Improved** correction tables from ucs-detect to include Apache Guacamole terminal.
 
 0.9.5 *2026-11-21*
   * **New** `iter_line_breaks()`_ in Python and ``wcwidth_linebreak_breaks_u32()`` in libwcwidth,
