@@ -208,10 +208,9 @@ wcwidth_linebreak_class_get(uint32_t ucs)
 {
     if (ucs > WCWIDTH_LINEBREAK_CLASS_MAX)
         return WCWIDTH_LB_XX;
-    return wcwidth_class_paged8_get8(
-        ucs, WCWIDTH_LINEBREAK_CLASS_MIN, WCWIDTH_LINEBREAK_CLASS_MAX,
-        WCWIDTH_LINEBREAK_CLASS_SHIFT, WCWIDTH_LINEBREAK_CLASS_INDEX,
-        WCWIDTH_LINEBREAK_CLASS_PAGES);
+    return wcwidth_class_paged8_get8(ucs, WCWIDTH_LINEBREAK_CLASS_MIN, WCWIDTH_LINEBREAK_CLASS_MAX,
+                                     WCWIDTH_LINEBREAK_CLASS_SHIFT, WCWIDTH_LINEBREAK_CLASS_INDEX,
+                                     WCWIDTH_LINEBREAK_CLASS_PAGES);
 }
 
 extern const wcwidth_interval_t WCWIDTH_LINEBREAK_PI_QU[];
@@ -224,8 +223,6 @@ extern const wcwidth_interval_t WCWIDTH_LINEBREAK_EAST_ASIAN[];
 #define WCWIDTH_LINEBREAK_EAST_ASIAN_LEN 315
 extern const wcwidth_interval_t WCWIDTH_LINEBREAK_EXT_PICT_CN[];
 #define WCWIDTH_LINEBREAK_EXT_PICT_CN_LEN 34
-
-
 
 #ifdef __cplusplus
 }
