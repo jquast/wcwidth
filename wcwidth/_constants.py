@@ -144,7 +144,8 @@ def resolve_terminal(term_program: bool | str = False) -> str | None:
 
     :param term_program: Terminal identifier.  ``False`` (default) disables override lookup.
         ``True`` reads the ``TERM_PROGRAM`` environment variable, falling back to ``TERM``.
-        A string value is used directly (canonical name, alias, XTVERSION/ENQ result, etc.).
+        A string value is used directly: a canonical name, alias, or the parsed software name
+        from an XTVERSION or ENQ response.
     :returns: Canonical terminal name if recognized, ``None`` otherwise.
 
     The auto-detection path (``term_program=True``) reads environment variables at call time

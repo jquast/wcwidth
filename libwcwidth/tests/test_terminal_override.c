@@ -10,6 +10,12 @@ TEST(resolve_terminal_names)
     ASSERT_NOT_NULL(wcwidth_resolve_terminal("  KiTtY  "));
     ASSERT_NOT_NULL(wcwidth_resolve_terminal("\t\n\r\f\vKiTtY\v\f\r\n\t"));
     ASSERT_NOT_NULL(wcwidth_resolve_terminal("alacritty"));
+    ASSERT_NOT_NULL(wcwidth_resolve_terminal("PuTTY"));
+    ASSERT_NOT_NULL(wcwidth_resolve_terminal("Extraterm"));
+    ASSERT_NOT_NULL(wcwidth_resolve_terminal("GUACAMOLE"));
+    ASSERT_NULL(wcwidth_resolve_terminal("Extraterm 0.81.4"));
+    ASSERT_NULL(wcwidth_resolve_terminal(">|Extraterm"));
+    ASSERT_NULL(wcwidth_resolve_terminal("\x1bP>|GUACAMOLE\x1b\\"));
     ASSERT_NULL(wcwidth_resolve_terminal("not-a-terminal"));
     ASSERT_NULL(wcwidth_resolve_terminal(""));
     ASSERT_NULL(wcwidth_resolve_terminal(NULL));

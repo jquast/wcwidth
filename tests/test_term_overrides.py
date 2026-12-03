@@ -23,6 +23,32 @@ def test_resolve_terminal_aliases():
     assert resolve_terminal('urxvt') == 'urxvt'
 
 
+@pytest.mark.parametrize('term_program,expected', [
+    ('PuTTY', 'putty'),
+    ('GUACAMOLE', 'guacamole'),
+    ('Extraterm', 'extraterm'),
+])
+def test_resolve_terminal_enq_software_name(term_program, expected):
+    """resolve_terminal accepts the parsed software name from an ENQ response."""
+    assert resolve_terminal(term_program) == expected
+
+
+@pytest.mark.parametrize('term_program', [
+    'Extraterm 0.81.4',
+    '>|Extraterm',
+    '\x1bP>|GUACAMOLE\x1b\\',
+])
+def test_resolve_terminal_rejects_raw_enq_response(term_program):
+    """resolve_terminal rejects unparsed ENQ response text."""
+    assert resolve_terminal(term_program) is None
+
+
+def test_wcstwidth_enq_software_name():
+    """An ENQ software name applies the same corrections as the canonical name."""
+    assert wcwidth.wcstwidth('\U0001f1e6', term_program='GUACAMOLE') == 1
+    assert wcwidth.wcstwidth('\U0001f1e6', term_program='Extraterm') == 1
+
+
 def test_resolve_terminal_unknown():
     """resolve_terminal returns None for unrecognized names and empty string."""
     assert resolve_terminal('nonexistent') is None
@@ -241,6 +267,7 @@ def test_list_term_programs():
     terms = list_term_programs()
     assert isinstance(terms, tuple)
     assert 'alacritty' in terms
+    assert 'guacamole' in terms
     assert 'vte' in terms
     assert 'xterm.js' in terms
     assert 'nonexistent' not in terms

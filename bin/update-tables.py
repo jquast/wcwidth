@@ -2435,11 +2435,13 @@ def collect_term_programs() -> TermPrograms:
         term = (env.get('TERM', '') or '').strip()
         ver = doc.get('software_version', '') or ''
 
-        has_xtversion = method in ('XTVERSION', 'ENQ') or 'VTE' in ver
+        # XTVERSION and ENQ both report the terminal's software name; some VTE
+        # terminals report the base name in the version field.
+        has_software_name = method in ('XTVERSION', 'ENQ') or 'VTE' in ver
         has_tprog = bool(tprog)
         has_dist_term = bool(term and term.lower() not in ('xterm-256color', 'xterm'))
 
-        if not (has_xtversion or has_tprog or has_dist_term):
+        if not (has_software_name or has_tprog or has_dist_term):
             undetectable.add(canonical)
             print(f'terminal "{canonical}" ({ver}) is not auto-detectable', file=sys.stderr)
             continue

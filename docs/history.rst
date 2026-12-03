@@ -2,7 +2,7 @@
 History
 =======
 
-0.9.6 *2026-12-02*
+0.9.6 *2026-12-03*
   * **Bugfix** `wrap()`_ no longer leaves whitespace before a trailing style sequence when
     ``drop_whitespace=True``, in Python and libwcwidth, `Issue #332`_.
   * **Bugfix** `wrap()`_ with ``control_codes='strict'`` no longer raises on mandatory line
@@ -11,6 +11,7 @@ History
     `PR #336`_.
   * **Improved** performance of libwcwidth ``wcwidth_decode_u32()`` and ``wcswidth_u8()``,
     approximately 10% faster `ljust()`_, `rjust()`_, `center()`_, `clip()`_, `PR #338`_.
+  * **Improved** correction tables, now includes Apache Guacamole terminal.
 
 0.9.5 *2026-11-21*
   * **New** `iter_line_breaks()`_ in Python and ``wcwidth_linebreak_breaks_u32()`` in libwcwidth,

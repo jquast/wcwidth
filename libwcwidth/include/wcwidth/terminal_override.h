@@ -19,10 +19,11 @@ extern "C" {
 /*
  * Resolve a terminal identifier to its generated override table.
  *
- * *term_program* is a TERM_PROGRAM/TERM value, alias, or canonical terminal
- * name (case-insensitive, surrounding whitespace ignored).  Returns NULL when
- * it is NULL/empty or does not name a known terminal; in that case no
- * overrides apply.
+ * *term_program* is a TERM_PROGRAM/TERM value, alias, canonical terminal
+ * name, or the parsed software name from an XTVERSION or ENQ response
+ * (case-insensitive, surrounding whitespace ignored).  Returns NULL when it is
+ * NULL/empty or does not name a known terminal; in that case no overrides
+ * apply.
  */
 const wcwidth_terminal_override_t *wcwidth_resolve_terminal(const char *term_program);
 

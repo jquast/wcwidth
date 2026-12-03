@@ -102,10 +102,10 @@ extern const wcwidth_interval_t WCWIDTH_ISC_INVISIBLE_STACKER[];
 #define WCWIDTH_ISC_INVISIBLE_STACKER_LEN 14
 
 extern const wcwidth_terminal_override_t WCWIDTH_TERMINAL_OVERRIDES[];
-#define WCWIDTH_TERMINAL_OVERRIDES_LEN 26
+#define WCWIDTH_TERMINAL_OVERRIDES_LEN 27
 
 extern const wcwidth_terminal_alias_t WCWIDTH_TERMINAL_ALIASES[];
-#define WCWIDTH_TERMINAL_ALIASES_LEN 11
+#define WCWIDTH_TERMINAL_ALIASES_LEN 12
 
 /* Grapheme cluster break classes; see gcb_t in libwcwidth/src/grapheme.c. */
 #define WCWIDTH_GCB_OTHER 0
