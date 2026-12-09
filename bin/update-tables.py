@@ -48,6 +48,8 @@ except ImportError:
     # 3rd party
     from yaml import SafeLoader
 
+# 3rd party
+from grapheme_dfa_render import CGraphemeDfaRenderDef, GraphemeDfaPyRenderDef
 
 EXCLUDE_VERSIONS = ['2.0.0', '2.1.2', '3.0.0', '3.1.0', '3.2.0', '4.0.0']
 
@@ -425,7 +427,8 @@ class GcbClassTable:
     @classmethod
     def build(cls, tables: Mapping[str, TableDef]) -> Self:
         """Assign each codepoint its break class and pick the cheapest page size."""
-        nibbles, lo, hi = cls._pack(tables)
+        payload, lo, hi = cls._payload(tables)
+        nibbles = cls._nibbles(payload)
         best = None
         for shift in cls.PAGE_SHIFTS:
             page_bytes = 1 << (shift - 1)
@@ -446,7 +449,8 @@ class GcbClassTable:
         return best
 
     @classmethod
-    def _pack(cls, tables: Mapping[str, TableDef]) -> tuple[bytes, int, int]:
+    def _payload(cls, tables: Mapping[str, TableDef]) -> tuple[bytes, int, int]:
+        """Return one class byte per codepoint, and the first and last assigned codepoints."""
         assigned: dict[int, int] = {}
         for name, codepoint in cls.SINGLE_CODEPOINTS:
             assigned[codepoint] = cls.VALUES[name]
@@ -456,14 +460,21 @@ class GcbClassTable:
                 for codepoint in range(start, end + 1):
                     assigned.setdefault(codepoint, value)
         lo, hi = min(assigned), max(assigned)
-        nibbles = bytearray((hi - lo + 2) // 2)
+        payload = bytearray(hi - lo + 1)
         for codepoint, value in assigned.items():
-            offset = codepoint - lo
+            payload[codepoint - lo] = value
+        return bytes(payload), lo, hi
+
+    @staticmethod
+    def _nibbles(payload: bytes) -> bytes:
+        """Pack two class values per byte, low nibble first."""
+        nibbles = bytearray((len(payload) + 1) // 2)
+        for offset, value in enumerate(payload):
             if offset & 1:
                 nibbles[offset >> 1] |= value << 4
             else:
                 nibbles[offset >> 1] |= value
-        return bytes(nibbles), lo, hi
+        return bytes(nibbles)
 
     @staticmethod
     def _paginate(payload: bytes, page_bytes: int) -> tuple[list[int], list[bytes]]:
@@ -490,6 +501,84 @@ class GcbClassTable:
         return tuple(
             '    ' + ' '.join(f'0x{value:02x},' for value in values[offset:offset + per_row])
             for offset in range(0, len(values), per_row))
+
+
+@dataclass(frozen=True)
+class PythonGcbClassTable:
+    """Grapheme cluster break classes as a paged table of 256-byte pages."""
+
+    PAGE_BYTES = 256
+    BUDGET_BYTES = 64 * 1024
+
+    lo: int
+    hi: int
+    nbytes: int
+    index: bytes
+    pages: tuple[bytes, ...]
+
+    @property
+    def shift(self) -> int:
+        return self.PAGE_BYTES.bit_length() - 1
+
+    @property
+    def index_rows(self) -> tuple[str, ...]:
+        return self._bytes_rows(self.index, '    ')
+
+    @property
+    def page_rows(self) -> tuple[tuple[str, ...], ...]:
+        return tuple(self._bytes_rows(page, '        ') for page in self.pages)
+
+    @classmethod
+    def build(cls, tables: Mapping[str, TableDef]) -> Self:
+        """Assign each codepoint its break class, then verify every paged lookup."""
+        payload, lo, hi = GcbClassTable._payload(tables)
+        shift = cls.PAGE_BYTES.bit_length() - 1
+        mask = cls.PAGE_BYTES - 1
+        index, pool = GcbClassTable._paginate(payload, cls.PAGE_BYTES)
+        if len(pool) > 0x100:
+            raise ValueError('class pool does not fit a uint8_t index')
+        for ucs in range(lo, hi + 1):
+            offset = ucs - lo
+            got = pool[index[offset >> shift]][offset & mask]
+            if got != payload[offset]:
+                raise ValueError(f'class table mismatch at U+{ucs:04X}')
+        nbytes = len(index) + sum(len(page) for page in pool)
+        print(f'  GCB_CLASS (python): shift={shift} pages={len(pool)}, {nbytes} bytes')
+        if nbytes > cls.BUDGET_BYTES:
+            raise ValueError(f'class table is {nbytes} bytes, over the '
+                             f'{cls.BUDGET_BYTES} byte budget')
+        return cls(lo=lo, hi=hi, nbytes=nbytes, index=bytes(index), pages=tuple(pool))
+
+    @staticmethod
+    def _bytes_rows(data: bytes, indent: str) -> tuple[str, ...]:
+        per_row = 16
+        return tuple(
+            indent + "b'" + ''.join(f'\\x{value:02x}'
+                                    for value in data[offset:offset + per_row]) + "'"
+            for offset in range(0, len(data), per_row)
+        )
+
+
+@dataclass(frozen=True)
+class PythonGcbClassRenderCtx(RenderContext):
+    unicode_version: str
+    gcb: PythonGcbClassTable
+
+
+@dataclass
+class PythonGcbClassRenderDef(RenderDefinition):
+    render_context: PythonGcbClassRenderCtx
+
+    @classmethod
+    def new(cls, context: GraphemeTableRenderCtx) -> Self:
+        return cls(
+            jinja_filename='gcb_class_table.py.j2',
+            output_filename=os.path.join(PATH_UP, 'wcwidth', 'table_gcb_class.py'),
+            render_context=PythonGcbClassRenderCtx(
+                unicode_version=context.unicode_version,
+                gcb=PythonGcbClassTable.build(context.tables),
+            ),
+        )
 
 
 @dataclass
@@ -2949,7 +3038,10 @@ def python_defs(latest_version: UnicodeVersion) -> Iterator[RenderDefinition]:
     yield UnicodeVersionPyRenderDef.new(UnicodeVersionPyRenderCtx([latest_version]))
     for name, fetch in TABLE_FETCHES:
         yield UnicodeTableRenderDef.new(f'{name}.py', fetch())
-    yield GraphemeTableRenderDef.new('table_grapheme.py', fetch_table_grapheme_data())
+    grapheme_context = fetch_table_grapheme_data()
+    yield GraphemeTableRenderDef.new('table_grapheme.py', grapheme_context)
+    yield PythonGcbClassRenderDef.new(grapheme_context)
+    yield GraphemeDfaPyRenderDef(JINJA_ENV, PATH_UP, grapheme_context.tables)
     yield LineBreakTableRenderDef.new('table_linebreak.py', fetch_table_linebreak_data())
     kt = collect_term_programs().known_terminals
     yield MergedOverridesRenderDef.new([
@@ -2976,6 +3068,7 @@ def c_defs(latest_version: UnicodeVersion) -> Iterator[RenderDefinition]:
     linebreak_context = fetch_table_linebreak_data()
     yield LineBreakTableRenderDef.new('table_linebreak.c', linebreak_context)
     yield CGcbClassRenderDef.new(grapheme_context.tables)
+    yield CGraphemeDfaRenderDef(JINJA_ENV, PATH_UP, grapheme_context.tables)
     bitset_context = build_bitset_tables(table_contexts, grapheme_context, linebreak_context)
     yield BitsetTablesRenderDef.new(
         'c_bitset_tables.c.j2',

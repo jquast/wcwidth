@@ -9,6 +9,7 @@ import pytest
 
 # local
 from wcwidth import list_versions, iter_graphemes, iter_graphemes_reverse, grapheme_boundary_before
+from wcwidth.grapheme import GCB, _grapheme_cluster_break
 
 try:
     chr(0x2fffe)
@@ -108,6 +109,12 @@ def read_grapheme_break_test():
 def test_core_grapheme(input_str, expected):
     """Basic grapheme cluster segmentation."""
     assert list(iter_graphemes(input_str)) == expected
+
+
+@pytest.mark.parametrize("ucs", [-1, 0x110000])
+def test_grapheme_cluster_break_out_of_range(ucs):
+    """Codepoints outside the paged class table return GCB.OTHER."""
+    assert _grapheme_cluster_break(ucs) is GCB.OTHER
 
 
 @pytest.mark.parametrize(("input_str", "start", "end", "expected"), [

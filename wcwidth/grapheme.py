@@ -13,28 +13,31 @@ from __future__ import annotations
 from enum import IntEnum
 from functools import lru_cache
 
-from typing import TYPE_CHECKING, Optional, NamedTuple
+from typing import TYPE_CHECKING, Optional
 
 __lazy_modules__ = [
-    "wcwidth.bisearch",
-    "wcwidth.table_grapheme",
+    "wcwidth.table_gcb_class",
+    "wcwidth.table_grapheme_dfa",
 ]
 # local
-from .bisearch import bisearch as _bisearch
-from .table_grapheme import (GRAPHEME_L,
-                             GRAPHEME_T,
-                             GRAPHEME_V,
-                             GRAPHEME_LV,
-                             INCB_EXTEND,
-                             INCB_LINKER,
-                             GRAPHEME_LVT,
-                             INCB_CONSONANT,
-                             GRAPHEME_EXTEND,
-                             GRAPHEME_CONTROL,
-                             GRAPHEME_PREPEND,
-                             GRAPHEME_SPACINGMARK,
-                             EXTENDED_PICTOGRAPHIC,
-                             GRAPHEME_REGIONAL_INDICATOR)
+from .table_gcb_class import (GCB_CLASS_MAX,
+                              GCB_CLASS_MIN,
+                              GCB_CLASS_INDEX,
+                              GCB_CLASS_PAGES,
+                              GCB_CLASS_SHIFT,
+                              GCB_CLASS_PAGE_BYTES)
+from .table_grapheme_dfa import (GRAPHEME_CLASS_MAX,
+                                 GRAPHEME_CLASS_MIN,
+                                 GRAPHEME_DFA_START,
+                                 GRAPHEME_CLASS_MASK,
+                                 GRAPHEME_CLASS_ASCII,
+                                 GRAPHEME_CLASS_INDEX,
+                                 GRAPHEME_CLASS_PAGES,
+                                 GRAPHEME_CLASS_SHIFT,
+                                 GRAPHEME_DFA_NSTATES,
+                                 GRAPHEME_DFA_BREAK_BIT,
+                                 GRAPHEME_DFA_STATE_MASK,
+                                 GRAPHEME_DFA_TRANSITIONS)
 
 if TYPE_CHECKING:  # pragma: no cover
     # std imports
@@ -64,182 +67,34 @@ class GCB(IntEnum):
     LVT = 13
 
 
-# All lru_cache sizes in this file use maxsize=1024, chosen by benchmarking UDHR data (500+
-# languages) and considering typical process-long sessions: western scripts need ~64 unique
-# codepoints, and CJK can reach ~2000.
+_GCB_BY_VALUE = tuple(GCB)
+_GCB_CLASS_MASK = GCB_CLASS_PAGE_BYTES - 1
+
+
+# A cache hit is about twice as fast as the paged lookup.  The main iterator uses
+# the automaton class table directly; this cache serves boundary_before and reverse
+# scans, which revisit codepoints.
 @lru_cache(maxsize=1024)
 def _grapheme_cluster_break(ucs: int) -> GCB:
-    # pylint: disable=too-many-branches,too-complex
     """Return the Grapheme_Cluster_Break property for a codepoint."""
-    # Single codepoint matches
-    if ucs == 0x000d:
-        return GCB.CR
-    if ucs == 0x000a:
-        return GCB.LF
-    if ucs == 0x200d:
-        return GCB.ZWJ
-    # Matching by codepoint ranges, requiring binary search
-    if _bisearch(ucs, GRAPHEME_CONTROL):
-        return GCB.CONTROL
-    if _bisearch(ucs, GRAPHEME_EXTEND):
-        return GCB.EXTEND
-    if _bisearch(ucs, GRAPHEME_REGIONAL_INDICATOR):
-        return GCB.REGIONAL_INDICATOR
-    if _bisearch(ucs, GRAPHEME_PREPEND):
-        return GCB.PREPEND
-    if _bisearch(ucs, GRAPHEME_SPACINGMARK):
-        return GCB.SPACING_MARK
-    if _bisearch(ucs, GRAPHEME_L):
-        return GCB.L
-    if _bisearch(ucs, GRAPHEME_V):
-        return GCB.V
-    if _bisearch(ucs, GRAPHEME_T):
-        return GCB.T
-    if _bisearch(ucs, GRAPHEME_LV):
-        return GCB.LV
-    if _bisearch(ucs, GRAPHEME_LVT):
-        return GCB.LVT
-    return GCB.OTHER
+    if ucs < GCB_CLASS_MIN or ucs > GCB_CLASS_MAX:
+        return GCB.OTHER
+    offset = ucs - GCB_CLASS_MIN
+    page = GCB_CLASS_PAGES[GCB_CLASS_INDEX[offset >> GCB_CLASS_SHIFT]]
+    return _GCB_BY_VALUE[page[offset & _GCB_CLASS_MASK]]
 
 
-@lru_cache(maxsize=1024)
-def _is_extended_pictographic(ucs: int) -> bool:
-    """Check if codepoint has Extended_Pictographic property."""
-    return bool(_bisearch(ucs, EXTENDED_PICTOGRAPHIC))
-
-
-@lru_cache(maxsize=1024)
-def _is_incb_linker(ucs: int) -> bool:
-    """Check if codepoint has InCB=Linker property."""
-    return bool(_bisearch(ucs, INCB_LINKER))
-
-
-@lru_cache(maxsize=1024)
-def _is_incb_consonant(ucs: int) -> bool:
-    """Check if codepoint has InCB=Consonant property."""
-    return bool(_bisearch(ucs, INCB_CONSONANT))
-
-
-@lru_cache(maxsize=1024)
-def _is_incb_extend(ucs: int) -> bool:
-    """Check if codepoint has InCB=Extend property."""
-    return bool(_bisearch(ucs, INCB_EXTEND))
-
-
-class BreakResult(NamedTuple):
-    """Result of grapheme cluster break decision."""
-
-    should_break: bool
-    ri_count: int
-
-
-@lru_cache(maxsize=1024)
-def _simple_break_check(prev_gcb: GCB, curr_gcb: GCB) -> Optional[BreakResult]:
-    """
-    Check simple GCB-pair-based break rules (cacheable).
-
-    Returns BreakResult for rules that can be determined from GCB properties alone, or None if
-    complex lookback rules (GB9c, GB11) need to be checked.
-    """
-    # GB3: CR x LF
-    if prev_gcb == GCB.CR and curr_gcb == GCB.LF:
-        return BreakResult(should_break=False, ri_count=0)
-
-    # GB4: (Control|CR|LF) ÷
-    if prev_gcb in (GCB.CONTROL, GCB.CR, GCB.LF):
-        return BreakResult(should_break=True,
-                           ri_count=1 if curr_gcb == GCB.REGIONAL_INDICATOR else 0)
-
-    # GB5: ÷ (Control|CR|LF)
-    if curr_gcb in (GCB.CONTROL, GCB.CR, GCB.LF):
-        return BreakResult(should_break=True, ri_count=0)
-
-    # GB6: L x (L|V|LV|LVT)
-    if prev_gcb == GCB.L and curr_gcb in (GCB.L, GCB.V, GCB.LV, GCB.LVT):
-        return BreakResult(should_break=False, ri_count=0)
-
-    # GB7: (LV|V) x (V|T)
-    if prev_gcb in (GCB.LV, GCB.V) and curr_gcb in (GCB.V, GCB.T):
-        return BreakResult(should_break=False, ri_count=0)
-
-    # GB8: (LVT|T) x T
-    if prev_gcb in (GCB.LVT, GCB.T) and curr_gcb == GCB.T:
-        return BreakResult(should_break=False, ri_count=0)
-
-    # GB9: x (Extend|ZWJ) - but ZWJ needs GB11 check, so only handle Extend here
-    if curr_gcb == GCB.EXTEND:
-        return BreakResult(should_break=False, ri_count=0)
-
-    # GB9a: x SpacingMark
-    if curr_gcb == GCB.SPACING_MARK:
-        return BreakResult(should_break=False, ri_count=0)
-
-    # GB9b: Prepend x
-    if prev_gcb == GCB.PREPEND:
-        return BreakResult(should_break=False,
-                           ri_count=1 if curr_gcb == GCB.REGIONAL_INDICATOR else 0)
-
-    # GB9c and GB11 need lookback - return None to signal complex check needed
-    # GB12/13 (RI pairs) need ri_count state - also handled in main function
-    return None
-
-
-def _should_break(
-    prev_gcb: GCB,
-    curr_gcb: GCB,
-    text: str,
-    curr_idx: int,
-    ri_count: int,
-    *,
-    start: int = 0,
-) -> BreakResult:
-    # pylint: disable=too-many-branches,too-complex
-    """
-    Determine if there should be a grapheme cluster break between prev and curr.
-
-    Implements UAX #29 grapheme cluster boundary rules.
-    """
-    # Try cached simple rules first
-    result = _simple_break_check(prev_gcb, curr_gcb)
-    if result is not None:
-        return result
-
-    # GB9: x ZWJ (not cached because GB11 needs lookback when prev is ZWJ)
-    if curr_gcb == GCB.ZWJ:
-        return BreakResult(should_break=False, ri_count=0)
-
-    # GB9c: Indic conjunct cluster
-    # \p{InCB=Linker} \p{InCB=Extend}* x \p{InCB=Consonant}
-    curr_ucs = ord(text[curr_idx])
-    if _is_incb_consonant(curr_ucs):
-        i = curr_idx - 1
-        while i >= start and _is_incb_extend(ord(text[i])):
-            i -= 1
-        if i >= start and _is_incb_linker(ord(text[i])):
-            return BreakResult(should_break=False, ri_count=0)
-
-    # GB11: ExtPict Extend* ZWJ x ExtPict
-    if prev_gcb == GCB.ZWJ and _is_extended_pictographic(curr_ucs):
-        i = curr_idx - 2  # Skip the ZWJ at curr_idx - 1
-        while i >= start:
-            prev_ucs = ord(text[i])
-            prev_prop = _grapheme_cluster_break(prev_ucs)
-            if prev_prop == GCB.EXTEND:
-                i -= 1
-            elif _is_extended_pictographic(prev_ucs):
-                return BreakResult(should_break=False, ri_count=0)
-            else:
-                break
-
-    # GB12/GB13: RI x RI (pair matching)
-    if prev_gcb == GCB.REGIONAL_INDICATOR and curr_gcb == GCB.REGIONAL_INDICATOR:
-        if ri_count % 2 == 1:
-            return BreakResult(should_break=False, ri_count=ri_count + 1)
-        return BreakResult(should_break=True, ri_count=1)
-
-    # GB999: Any ÷ Any
-    ri_count = 1 if curr_gcb == GCB.REGIONAL_INDICATOR else 0
-    return BreakResult(should_break=True, ri_count=ri_count)
+def _grapheme_class(ucs: int) -> int:
+    """Return the enriched grapheme class for a codepoint."""
+    if ucs < 0x80:
+        return GRAPHEME_CLASS_ASCII[ucs]
+    if ucs < GRAPHEME_CLASS_MIN or ucs > GRAPHEME_CLASS_MAX:
+        return 0
+    offset = ucs - GRAPHEME_CLASS_MIN
+    return GRAPHEME_CLASS_PAGES[
+        (GRAPHEME_CLASS_INDEX[offset >> GRAPHEME_CLASS_SHIFT] << GRAPHEME_CLASS_SHIFT)
+        + (offset & GRAPHEME_CLASS_MASK)
+    ]
 
 
 def _iter_graphemes_python(
@@ -270,6 +125,7 @@ def _iter_graphemes_python(
 
     .. versionadded:: 0.3.0
     """
+    # pylint: disable=too-many-locals
     if not unistr:
         return
 
@@ -285,30 +141,35 @@ def _iter_graphemes_python(
 
     end = min(end, length)
 
-    # Track state for grapheme cluster boundaries
+    state = GRAPHEME_DFA_START
     cluster_start = start
-    ri_count = 0
+    transitions = GRAPHEME_DFA_TRANSITIONS
+    nstates = GRAPHEME_DFA_NSTATES
+    state_mask = GRAPHEME_DFA_STATE_MASK
+    break_bit = GRAPHEME_DFA_BREAK_BIT
+    pages = GRAPHEME_CLASS_PAGES
+    index = GRAPHEME_CLASS_INDEX
+    ascii_classes = GRAPHEME_CLASS_ASCII
+    shift = GRAPHEME_CLASS_SHIFT
+    mask = GRAPHEME_CLASS_MASK
+    class_min = GRAPHEME_CLASS_MIN
+    class_max = GRAPHEME_CLASS_MAX
 
-    # Get GCB for first character
-    prev_gcb = _grapheme_cluster_break(ord(unistr[start]))
-
-    # Handle Regional Indicator count initialization
-    if prev_gcb == GCB.REGIONAL_INDICATOR:
-        ri_count = 1
-
-    for idx in range(start + 1, end):
-        curr_gcb = _grapheme_cluster_break(ord(unistr[idx]))
-
-        result = _should_break(prev_gcb, curr_gcb, unistr, idx, ri_count, start=start)
-        ri_count = result.ri_count
-
-        if result.should_break:
+    for idx in range(start, end):
+        ucs = ord(unistr[idx])
+        if ucs < 0x80:
+            cls = ascii_classes[ucs]
+        elif ucs < class_min or ucs > class_max:
+            cls = 0
+        else:
+            offset = ucs - class_min
+            cls = pages[(index[offset >> shift] << shift) + (offset & mask)]
+        value = transitions[cls * nstates + state]
+        state = value & state_mask
+        if value & break_bit:
             yield unistr[cluster_start:idx]
             cluster_start = idx
 
-        prev_gcb = curr_gcb
-
-    # Yield the final cluster
     yield unistr[cluster_start:end]
 
 
@@ -359,16 +220,14 @@ def _find_cluster_start(text: str, pos: int) -> int:
 
     # Verify forward to find the actual cluster boundary
     cluster_start = safe_start
-    left_gcb = _grapheme_cluster_break(ord(text[safe_start]))
-    ri_count = 1 if left_gcb == GCB.REGIONAL_INDICATOR else 0
+    state = GRAPHEME_DFA_START
 
-    for i in range(safe_start + 1, pos):
-        right_gcb = _grapheme_cluster_break(ord(text[i]))
-        result = _should_break(left_gcb, right_gcb, text, i, ri_count)
-        ri_count = result.ri_count
-        if result.should_break:
+    for i in range(safe_start, pos):
+        cls = _grapheme_class(ord(text[i]))
+        value = GRAPHEME_DFA_TRANSITIONS[cls * GRAPHEME_DFA_NSTATES + state]
+        state = value & GRAPHEME_DFA_STATE_MASK
+        if value & GRAPHEME_DFA_BREAK_BIT:
             cluster_start = i
-        left_gcb = right_gcb
 
     return cluster_start
 

@@ -139,6 +139,49 @@ wcwidth_gcb_class(uint32_t ucs)
                                     WCWIDTH_GCB_CLASS_PAGES);
 }
 
+/* Grapheme cluster boundary automaton; see bin/grapheme_dfa.py. */
+#define WCWIDTH_GRAPHEME_CLASS_MIN 0x0u
+#define WCWIDTH_GRAPHEME_CLASS_MAX 0xe0fffu
+#define WCWIDTH_GRAPHEME_CLASS_SHIFT 7u
+#define WCWIDTH_GRAPHEME_CLASS_INDEX_LEN 7200
+#define WCWIDTH_GRAPHEME_CLASS_PAGES_LEN 21120
+#define WCWIDTH_GRAPHEME_CLASS_ASCII_LEN 128
+#define WCWIDTH_GRAPHEME_DFA_START 0u
+#define WCWIDTH_GRAPHEME_DFA_NSTATES 14u
+#define WCWIDTH_GRAPHEME_DFA_STATE_BITS 4u
+#define WCWIDTH_GRAPHEME_DFA_STATE_MASK 15u
+#define WCWIDTH_GRAPHEME_DFA_BREAK_BIT 16u
+#define WCWIDTH_GRAPHEME_DFA_FIELD_BITS 5u
+#define WCWIDTH_GRAPHEME_DFA_FIELDS_PER_WORD 6u
+#define WCWIDTH_GRAPHEME_DFA_WORDS_PER_CLASS 3u
+#define WCWIDTH_GRAPHEME_TRANSITIONS_LEN 57
+extern const uint8_t WCWIDTH_GRAPHEME_CLASS_INDEX[];
+extern const uint8_t WCWIDTH_GRAPHEME_CLASS_PAGES[];
+extern const uint8_t WCWIDTH_GRAPHEME_CLASS_ASCII[];
+extern const uint32_t WCWIDTH_GRAPHEME_TRANSITIONS[];
+
+static inline unsigned
+wcwidth_grapheme_class(uint32_t ucs)
+{
+    if (ucs < 0x80) {
+        return WCWIDTH_GRAPHEME_CLASS_ASCII[ucs];
+    }
+    return wcwidth_class_paged8_get8(ucs, WCWIDTH_GRAPHEME_CLASS_MIN, WCWIDTH_GRAPHEME_CLASS_MAX,
+                                     WCWIDTH_GRAPHEME_CLASS_SHIFT, WCWIDTH_GRAPHEME_CLASS_INDEX,
+                                     WCWIDTH_GRAPHEME_CLASS_PAGES);
+}
+
+static inline unsigned
+wcwidth_grapheme_transition(unsigned cls, unsigned state)
+{
+    unsigned word =
+        cls * WCWIDTH_GRAPHEME_DFA_WORDS_PER_CLASS + state / WCWIDTH_GRAPHEME_DFA_FIELDS_PER_WORD;
+    unsigned shift =
+        (state % WCWIDTH_GRAPHEME_DFA_FIELDS_PER_WORD) * WCWIDTH_GRAPHEME_DFA_FIELD_BITS;
+    return (WCWIDTH_GRAPHEME_TRANSITIONS[word] >> shift)
+           & ((1u << WCWIDTH_GRAPHEME_DFA_FIELD_BITS) - 1u);
+}
+
 /* Line breaking classes; see wcwidth_linebreak_class() in linebreak.c. */
 #define WCWIDTH_LB_BK 0
 #define WCWIDTH_LB_CR 1

@@ -48,6 +48,7 @@ set(LIBWCWIDTH_SOURCES
     src/tables/table_zero.c
     src/tables/table_ambiguous.c
     src/tables/table_grapheme.c
+    src/tables/table_grapheme_dfa.c
     src/tables/table_linebreak.c
     src/tables/table_mc.c
     src/tables/table_vs15.c

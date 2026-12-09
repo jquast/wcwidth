@@ -699,6 +699,16 @@ _udhr_skip = pytest.mark.skipif(
 
 
 @_udhr_skip
+def test_iter_graphemes_udhr(benchmark):
+    """Benchmark iter_graphemes() with multilingual UDHR text."""
+    if not hasattr(benchmark, 'pedantic'):
+        pytest.skip('pytest-codspeed not installed')
+    result = benchmark.pedantic(lambda: list(wcwidth.iter_graphemes(UDHR_TEXT)),
+                                rounds=1, iterations=1)
+    assert result
+
+
+@_udhr_skip
 def test_wrap_udhr(benchmark):
     """Benchmark wrap() with multilingual UDHR text."""
     if not hasattr(benchmark, 'pedantic'):

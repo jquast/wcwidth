@@ -7,8 +7,6 @@
 #include "wcwidth/grapheme.h"
 #include "wcwidth/table_types.h"
 #include "wcwidth/tables.h"
-#include "wcwidth/bitset_tables.h"
-#include "wcwidth/unicode.h"
 #include "wcwidth/utf8.h"
 
 #include "wcwidth_assert.h"
@@ -64,18 +62,12 @@ struct wcwidth_grapheme_iter_t
     size_t *cp_offsets;       /* byte offset of each codepoint (malloc'd) */
     size_t cp_idx;            /* current codepoint index */
     size_t cluster_start_idx; /* codepoint index where current cluster starts */
-    int prev_gcb;             /* GCB property of previous codepoint */
-    int ri_count;             /* RI pair counter, 0 or 1 */
+    unsigned state;           /* grapheme boundary automaton state */
     bool exhausted;
     bool owns_cp; /* false when 'cp' is the caller's array (_u32 form) */
 };
 
 static gcb_t gcb_of(uint32_t ucs);
-static bool is_incb_linker(uint32_t ucs);
-static bool is_incb_consonant(uint32_t ucs);
-static bool is_incb_extend(uint32_t ucs);
-static bool should_break(const uint32_t *cp, size_t cp_idx, gcb_t prev_gcb, gcb_t curr_gcb,
-                         int *ri_count_out);
 
 /*
  * Pre-decode *text* of length *len* into arrays of codepoints and byte offsets.
@@ -146,163 +138,6 @@ gcb_of(uint32_t ucs)
     return (gcb_t) wcwidth_gcb_class(ucs);
 }
 
-static bool
-is_incb_linker(uint32_t ucs)
-{
-    return wcwidth_bisearch(ucs, WCWIDTH_INCB_LINKER, WCWIDTH_INCB_LINKER_LEN) != 0;
-}
-
-static bool
-is_incb_consonant(uint32_t ucs)
-{
-    return wcwidth_bitset_get(ucs, WCWIDTH_INCB_CONSONANT_MIN, WCWIDTH_INCB_CONSONANT_MAX,
-                              WCWIDTH_INCB_CONSONANT_INDEX, WCWIDTH_INCB_CONSONANT_POOL);
-}
-
-static bool
-is_incb_extend(uint32_t ucs)
-{
-    return wcwidth_bitset_get(ucs, WCWIDTH_INCB_EXTEND_MIN, WCWIDTH_INCB_EXTEND_MAX,
-                              WCWIDTH_INCB_EXTEND_INDEX, WCWIDTH_INCB_EXTEND_POOL);
-}
-
-/*
- * UAX #29 Grapheme Cluster Boundary Rules (GB3-GB999).
- *
- * *cp*: pre-decoded codepoint array
- * *cp_idx*: index of the *current* codepoint (the one AFTER the potential break)
- * *prev_gcb*: GCB property of the codepoint at cp_idx-1
- * *curr_gcb*: GCB property of the codepoint at cp_idx
- * *ri_count_out*: updated RI pair counter
- *
- * Returns true if a break should occur *before* cp[cp_idx].
- */
-static bool
-should_break(const uint32_t *cp, size_t cp_idx, gcb_t prev_gcb, gcb_t curr_gcb, int *ri_count_out)
-{
-    /* Below U+0300 the only joining rule is CR x LF.  This avoids every table
-     * lookup for ASCII and Latin-1, which is the common case. */
-    if (cp[cp_idx] < 0x300 && cp[cp_idx - 1] < 0x300) {
-        *ri_count_out = 0;
-        return !(cp[cp_idx - 1] == 0x0D && cp[cp_idx] == 0x0A);
-    }
-
-    /* GB4: (Control|CR|LF) / */
-    if (prev_gcb == GCB_CONTROL || prev_gcb == GCB_CR || prev_gcb == GCB_LF) {
-        *ri_count_out = (curr_gcb == GCB_REGIONAL_INDICATOR) ? 1 : 0;
-        return true;
-    }
-
-    /* GB5: / (Control|CR|LF) */
-    if (curr_gcb == GCB_CONTROL || curr_gcb == GCB_CR || curr_gcb == GCB_LF) {
-        *ri_count_out = 0;
-        return true;
-    }
-
-    /* GB6: L x (L|V|LV|LVT) */
-    if (prev_gcb == GCB_L
-        && (curr_gcb == GCB_L || curr_gcb == GCB_V || curr_gcb == GCB_LV || curr_gcb == GCB_LVT)) {
-        *ri_count_out = 0;
-        return false;
-    }
-
-    /* GB7: (LV|V) x (V|T) */
-    if ((prev_gcb == GCB_LV || prev_gcb == GCB_V) && (curr_gcb == GCB_V || curr_gcb == GCB_T)) {
-        *ri_count_out = 0;
-        return false;
-    }
-
-    /* GB8: (LVT|T) x T */
-    if ((prev_gcb == GCB_LVT || prev_gcb == GCB_T) && curr_gcb == GCB_T) {
-        *ri_count_out = 0;
-        return false;
-    }
-
-    /* GB9: x (Extend|ZWJ) */
-    if (curr_gcb == GCB_EXTEND) {
-        *ri_count_out = 0;
-        return false;
-    }
-    if (curr_gcb == GCB_ZWJ) {
-        *ri_count_out = 0;
-        return false;
-    }
-
-    /* GB9a: x SpacingMark */
-    if (curr_gcb == GCB_SPACING_MARK) {
-        *ri_count_out = 0;
-        return false;
-    }
-
-    /* GB9b: Prepend x */
-    if (prev_gcb == GCB_PREPEND) {
-        *ri_count_out = (curr_gcb == GCB_REGIONAL_INDICATOR) ? 1 : 0;
-        return false;
-    }
-
-    /* GB9c: Indic conjunct cluster
-     * \p{InCB=Linker} \p{InCB=Extend}* x \p{InCB=Consonant}
-     *
-     * Unicode 18.0.0 (UAX #29 revision 48) drops the leading
-     * \p{InCB=Consonant} requirement.
-     */
-    if (is_incb_consonant(cp[cp_idx])) {
-        size_t i = cp_idx;
-
-        while (i > 0 && is_incb_extend(cp[i - 1])) {
-            i--;
-        }
-        if (i > 0 && is_incb_linker(cp[i - 1])) {
-            *ri_count_out = 0;
-            return false;
-        }
-    }
-
-    /* GB11: ExtPict Extend* ZWJ x ExtPict */
-    if (prev_gcb == GCB_ZWJ) {
-        uint32_t curr_ucs = cp[cp_idx];
-
-        if (wcwidth_is_extended_pictographic(curr_ucs)) {
-            size_t i = cp_idx;
-            /* skip the ZWJ at cp_idx - 1 */
-            if (i > 1) {
-                i -= 2; /* point to codepoint before ZWJ */
-                while (true) {
-                    uint32_t prev_cp = cp[i];
-                    gcb_t prev_prop = gcb_of(prev_cp);
-
-                    if (prev_prop == GCB_EXTEND) {
-                        if (i == 0)
-                            break;
-                        i--;
-                    }
-                    else if (wcwidth_is_extended_pictographic(prev_cp)) {
-                        *ri_count_out = 0;
-                        return false;
-                    }
-                    else {
-                        break;
-                    }
-                }
-            }
-        }
-    }
-
-    /* GB12/GB13: RI x RI (pair matching) */
-    if (prev_gcb == GCB_REGIONAL_INDICATOR && curr_gcb == GCB_REGIONAL_INDICATOR) {
-        if (*ri_count_out % 2 == 1) {
-            *ri_count_out = *ri_count_out + 1;
-            return false;
-        }
-        *ri_count_out = 1;
-        return true;
-    }
-
-    /* GB999: Any / Any */
-    *ri_count_out = (curr_gcb == GCB_REGIONAL_INDICATOR) ? 1 : 0;
-    return true;
-}
-
 wcwidth_grapheme_iter_t *
 wcwidth_grapheme_iter_new(const char *utf8, size_t len)
 {
@@ -323,8 +158,7 @@ wcwidth_grapheme_iter_new(const char *utf8, size_t len)
         iter->cp_count = 0;
         iter->cp_idx = 0;
         iter->cluster_start_idx = 0;
-        iter->prev_gcb = GCB_OTHER;
-        iter->ri_count = 0;
+        iter->state = WCWIDTH_GRAPHEME_DFA_START;
         iter->exhausted = true;
         return iter;
     }
@@ -334,11 +168,9 @@ wcwidth_grapheme_iter_new(const char *utf8, size_t len)
         return NULL;
     }
 
-    /* Initialize with first codepoint's GCB */
     iter->cp_idx = 0;
     iter->cluster_start_idx = 0;
-    iter->prev_gcb = gcb_of(iter->cp[0]);
-    iter->ri_count = (iter->prev_gcb == GCB_REGIONAL_INDICATOR) ? 1 : 0;
+    iter->state = WCWIDTH_GRAPHEME_DFA_START;
     iter->exhausted = false;
 
     return iter;
@@ -363,17 +195,14 @@ wcwidth_grapheme_iter_new_u32(const uint32_t *codepoints, size_t n)
     iter->cp_count = (codepoints == NULL) ? 0 : n;
     iter->cp_idx = 0;
     iter->cluster_start_idx = 0;
-    iter->ri_count = 0;
+    iter->state = WCWIDTH_GRAPHEME_DFA_START;
     iter->owns_cp = false;
 
     if (iter->cp_count == 0) {
-        iter->prev_gcb = GCB_OTHER;
         iter->exhausted = true;
         return iter;
     }
 
-    iter->prev_gcb = gcb_of(iter->cp[0]);
-    iter->ri_count = (iter->prev_gcb == GCB_REGIONAL_INDICATOR) ? 1 : 0;
     iter->exhausted = false;
     return iter;
 }
@@ -404,38 +233,18 @@ grapheme_next_indices(wcwidth_grapheme_iter_t *iter, size_t *out_start, size_t *
         return false;
     }
 
-    /* Single codepoint input: yield it immediately */
-    if (iter->cp_count == 1) {
-        iter->exhausted = true;
-        *out_start = 0;
-        *out_end = 1;
-        return true;
-    }
-
-    /* Advance past the first codepoint (already loaded in prev_gcb) */
-    if (iter->cp_idx == 0) {
-        iter->cp_idx = 1;
-    }
-
-    /* Scan forward, applying break rules */
     while (iter->cp_idx < iter->cp_count) {
-        gcb_t curr_gcb = gcb_of(iter->cp[iter->cp_idx]);
-        int new_ri = iter->ri_count;
+        unsigned cls = wcwidth_grapheme_class(iter->cp[iter->cp_idx]);
+        unsigned value = wcwidth_grapheme_transition(cls, iter->state);
 
-        if (should_break(iter->cp, iter->cp_idx, (gcb_t) iter->prev_gcb, curr_gcb, &new_ri)) {
-            /* Break before cp_idx: yield the current cluster */
+        iter->state = value & WCWIDTH_GRAPHEME_DFA_STATE_MASK;
+        if (value & WCWIDTH_GRAPHEME_DFA_BREAK_BIT) {
             *out_start = iter->cluster_start_idx;
             *out_end = iter->cp_idx;
-
             iter->cluster_start_idx = iter->cp_idx;
-            iter->prev_gcb = curr_gcb;
-            iter->ri_count = new_ri;
             iter->cp_idx++;
             return true;
         }
-
-        iter->ri_count = new_ri;
-        iter->prev_gcb = curr_gcb;
         iter->cp_idx++;
     }
 
@@ -494,8 +303,7 @@ cluster_start_index(const uint32_t *cp, size_t cp_count, size_t cp_pos)
     uint32_t target_cp;
     size_t safe_start;
     size_t cluster_start;
-    gcb_t left_gcb;
-    int ri_count;
+    unsigned state;
     size_t i;
 
     if (cp_count == 0 || cp_pos == 0) {
@@ -549,18 +357,16 @@ cluster_start_index(const uint32_t *cp, size_t cp_count, size_t cp_pos)
 
     /* Verify forward to find the actual cluster boundary */
     cluster_start = safe_start;
-    left_gcb = gcb_of(cp[safe_start]);
-    ri_count = (left_gcb == GCB_REGIONAL_INDICATOR) ? 1 : 0;
+    state = WCWIDTH_GRAPHEME_DFA_START;
 
-    for (i = safe_start + 1; i <= cp_pos; i++) {
-        gcb_t right_gcb = gcb_of(cp[i]);
-        int new_ri = ri_count;
+    for (i = safe_start; i <= cp_pos; i++) {
+        unsigned cls = wcwidth_grapheme_class(cp[i]);
+        unsigned value = wcwidth_grapheme_transition(cls, state);
 
-        if (should_break(cp, i, left_gcb, right_gcb, &new_ri)) {
+        state = value & WCWIDTH_GRAPHEME_DFA_STATE_MASK;
+        if (value & WCWIDTH_GRAPHEME_DFA_BREAK_BIT) {
             cluster_start = i;
         }
-        ri_count = new_ri;
-        left_gcb = right_gcb;
     }
 
     return cluster_start;
@@ -574,26 +380,23 @@ static size_t
 cluster_end_index(const uint32_t *cp, size_t cp_count, size_t cp_pos)
 {
     size_t cluster_start;
-    gcb_t left_gcb;
-    int ri_count;
+    unsigned state;
     size_t i;
 
     WCWIDTH_ASSERT(cp_count > 0);
     WCWIDTH_ASSERT(cp_pos < cp_count);
 
     cluster_start = cluster_start_index(cp, cp_count, cp_pos);
-    left_gcb = gcb_of(cp[cluster_start]);
-    ri_count = (left_gcb == GCB_REGIONAL_INDICATOR) ? 1 : 0;
+    state = WCWIDTH_GRAPHEME_DFA_START;
 
-    for (i = cluster_start + 1; i < cp_count; i++) {
-        gcb_t right_gcb = gcb_of(cp[i]);
-        int new_ri = ri_count;
+    for (i = cluster_start; i < cp_count; i++) {
+        unsigned cls = wcwidth_grapheme_class(cp[i]);
+        unsigned value = wcwidth_grapheme_transition(cls, state);
 
-        if (should_break(cp, i, left_gcb, right_gcb, &new_ri)) {
+        state = value & WCWIDTH_GRAPHEME_DFA_STATE_MASK;
+        if (value & WCWIDTH_GRAPHEME_DFA_BREAK_BIT) {
             return i;
         }
-        ri_count = new_ri;
-        left_gcb = right_gcb;
     }
 
     return cp_count;
