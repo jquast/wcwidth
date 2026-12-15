@@ -943,7 +943,6 @@ _wrap_chunks(chunklist_t *chunks, const wcwidth_wrap_opts_t *opts, lines_t *line
     bool first = true;
 
     lines_init(lines);
-    cl_reverse(chunks);
 
     if (opts->max_lines > 0) {
         const char *ind = (opts->max_lines > 1) ? opts->subsequent_indent : opts->initial_indent;
@@ -952,6 +951,10 @@ _wrap_chunks(chunklist_t *chunks, const wcwidth_wrap_opts_t *opts, lines_t *line
         if (str_width(ind, opts) + chunk_width(ps, strlen(ps), opts) > opts->width)
             return -2;
     }
+
+    while (chunks->count > 0 && is_mandatory_break_chunk(cl_last(chunks), opts))
+        cl_pop(chunks);
+    cl_reverse(chunks);
 
     while (chunks->count > 0) {
         chunklist_t cur;
