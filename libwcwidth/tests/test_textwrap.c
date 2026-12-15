@@ -926,6 +926,29 @@ TEST(wrap_mandatory_breaks)
     free(out);
 }
 
+TEST(wrap_max_lines_ignores_trailing_mandatory_breaks)
+{
+    char *out;
+    size_t len;
+    wcwidth_wrap_opts_t opts = WCWIDTH_WRAP_OPTS_DEFAULT;
+    const char *only_line[] = {"hello"};
+    const char *truncated[] = {"hello [...]"};
+    const char *trailing_breaks = "hello\r\n\xe2\x80\xa8";
+    const char *extra_line = "hello\r\n\xe2\x80\xa8world";
+
+    opts.width = 15;
+    opts.max_lines = 1;
+    opts.replace_whitespace = false;
+    opts.drop_whitespace = false;
+    ASSERT_EQ(0, wcwidth_wrap_u8(trailing_breaks, strlen(trailing_breaks), &opts, &out, &len));
+    check_lines(out, len, only_line, 1);
+    free(out);
+
+    ASSERT_EQ(0, wcwidth_wrap_u8(extra_line, strlen(extra_line), &opts, &out, &len));
+    check_lines(out, len, truncated, 1);
+    free(out);
+}
+
 TEST(wrap_ascii_mode)
 {
     char *out;
@@ -1014,6 +1037,7 @@ main(void)
     RUN_TEST(wrap_break_on_hyphens);
     RUN_TEST(wrap_empty_line);
     RUN_TEST(wrap_mandatory_breaks);
+    RUN_TEST(wrap_max_lines_ignores_trailing_mandatory_breaks);
     RUN_TEST(wrap_ascii_mode);
     RUN_TEST(wrap_ascii_mode_spaces_and_escapes);
     RUN_TEST(wrap_drops_every_python_whitespace);
