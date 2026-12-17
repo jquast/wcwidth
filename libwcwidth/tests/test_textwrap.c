@@ -894,6 +894,14 @@ TEST(wrap_mandatory_breaks)
         check_lines(out, len, joined, 1);
         free(out);
     }
+    {
+        const char *text = "\x1b[31ma\x1b[0m\r\nb";
+        const char *styled[] = {"\x1b[31ma\x1b[0m", "b"};
+
+        ASSERT_EQ(0, wcwidth_wrap_u8(text, strlen(text), &o, &out, &len));
+        check_lines(out, len, styled, 2);
+        free(out);
+    }
     ASSERT_EQ(0, wcwidth_wrap_u8("a\vb", 3, &o, &out, &len));
     check_lines(out, len, exp, 2);
     free(out);

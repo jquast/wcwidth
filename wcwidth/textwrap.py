@@ -228,6 +228,12 @@ class SequenceTextWrapper(textwrap.TextWrapper):
 
                 # Escape sequences advance position but don't add to stripped text
                 original_pos += len(segment)
+                # Keep a reset before a hard break on the preceding line so the
+                # break remains a standalone chunk that _wrap_chunks recognizes.
+                if (self.line_break == 'unicode' and char_end and original_pos < len(text)
+                        and text[original_pos] in _MANDATORY_BREAKS
+                        and stripped_text[-1] not in _MANDATORY_BREAKS):
+                    char_end[-1] = original_pos
                 prev_was_hyperlink_close = is_hyperlink_close
 
         # Add sentinel for final position

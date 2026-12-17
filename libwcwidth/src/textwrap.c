@@ -592,6 +592,12 @@ _split_uax14(const char *text, size_t len, chunklist_t *out, const wcwidth_wrap_
                 if (cps[k - 1] == '\n' && k >= 2 && cps[k - 2] == '\r')
                     marker = (k >= 3) ? char_end[k - 3] : start;
                 if (marker > start) {
+                    /* Keep escapes such as a color reset with the preceding line. */
+                    while (marker < end && text[marker] == ESC) {
+                        wcwidth_esc_result_t r;
+                        wcwidth_escape_classify(text, len, marker, &r);
+                        marker += r.length;
+                    }
                     if (!cl_push(out, text + start, marker - start))
                         goto done;
                 }
