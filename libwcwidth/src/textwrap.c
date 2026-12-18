@@ -554,11 +554,12 @@ _split_uax14(const char *text, size_t len, chunklist_t *out, const wcwidth_wrap_
         goto done;
 
     while (i < len) {
-        wcwidth_esc_result_t r;
         uint32_t cp;
         size_t slen;
 
         if (text[i] == ESC) {
+            wcwidth_esc_result_t r = {
+                .type = WCWIDTH_ESC_UNRECOGNIZED, .start = text + i, .length = 1};
             wcwidth_escape_classify(text, len, i, &r);
             i += r.length;
             continue;
@@ -591,11 +592,25 @@ _split_uax14(const char *text, size_t len, chunklist_t *out, const wcwidth_wrap_
                 size_t marker = (k >= 2) ? char_end[k - 2] : start;
                 if (cps[k - 1] == '\n' && k >= 2 && cps[k - 2] == '\r')
                     marker = (k >= 3) ? char_end[k - 3] : start;
-                if (marker > start) {
-                    if (!cl_push(out, text + start, marker - start))
+                /* Keep escapes before a hard break on the preceding line, even
+                 * if they are the only content on that line. */
+                end = char_end[k - 1];
+                while (marker < end && text[marker] == ESC) {
+                    wcwidth_esc_result_t r = {
+                        .type = WCWIDTH_ESC_UNRECOGNIZED, .start = text + marker, .length = 1};
+                    wcwidth_escape_classify(text, len, marker, &r);
+                    marker += r.length;
+                }
+                if (marker > start && !cl_push(out, text + start, marker - start))
+                    goto done;
+                /* Escapes between CR and LF also belong before the break. */
+                if (text[marker] == '\r' && end - marker > 2) {
+                    if (!cl_push(out, text + marker + 1, end - marker - 2))
+                        goto done;
+                    if (!cl_push(out, "\r\n", 2))
                         goto done;
                 }
-                if (!cl_push(out, text + marker, end - marker))
+                else if (!cl_push(out, text + marker, end - marker))
                     goto done;
             }
             else {

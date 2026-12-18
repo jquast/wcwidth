@@ -894,6 +894,37 @@ TEST(wrap_mandatory_breaks)
         check_lines(out, len, joined, 1);
         free(out);
     }
+    {
+        const char *styled[] = {"\x1b[31ma\x1b[0m", "b"};
+        const char *opener[] = {"a\x1b[31m", "b"};
+        const char *leading[] = {"\x1b[31m", "b"};
+        const char *between[] = {"a", "\x1b[0m", "b"};
+        const char *text = "\x1b[31ma\x1b[0m\r\nb";
+
+        ASSERT_EQ(0, wcwidth_wrap_u8(text, strlen(text), &o, &out, &len));
+        check_lines(out, len, styled, 2);
+        free(out);
+        text = "\x1b[31ma\x1b[0m\nb";
+        ASSERT_EQ(0, wcwidth_wrap_u8(text, strlen(text), &o, &out, &len));
+        check_lines(out, len, styled, 2);
+        free(out);
+        text = "\x1b[31ma\r\x1b[0m\nb";
+        ASSERT_EQ(0, wcwidth_wrap_u8(text, strlen(text), &o, &out, &len));
+        check_lines(out, len, styled, 2);
+        free(out);
+        text = "a\x1b[31m\nb";
+        ASSERT_EQ(0, wcwidth_wrap_u8(text, strlen(text), &o, &out, &len));
+        check_lines(out, len, opener, 2);
+        free(out);
+        text = "\x1b[31m\nb";
+        ASSERT_EQ(0, wcwidth_wrap_u8(text, strlen(text), &o, &out, &len));
+        check_lines(out, len, leading, 2);
+        free(out);
+        text = "a\n\x1b[0m\nb";
+        ASSERT_EQ(0, wcwidth_wrap_u8(text, strlen(text), &o, &out, &len));
+        check_lines(out, len, between, 3);
+        free(out);
+    }
     ASSERT_EQ(0, wcwidth_wrap_u8("a\vb", 3, &o, &out, &len));
     check_lines(out, len, exp, 2);
     free(out);
