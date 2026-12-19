@@ -126,6 +126,16 @@ class SequenceTextWrapper(textwrap.TextWrapper):
             text = text.translate(self._LINEBREAK_WHITESPACE_TRANS)
         return text
 
+    def _fix_sentence_endings(self, chunks: list[str]) -> None:
+        """Apply textwrap's sentence spacing rule to visible text, preserving sequences."""
+        def visible(chunk: str) -> str:
+            return self._strip_sequences(chunk) if '\x1b' in chunk else chunk
+
+        for idx in range(1, len(chunks)):
+            if (visible(chunks[idx]) == ' '
+                    and self.sentence_end_re.search(visible(chunks[idx - 1]))):
+                chunks[idx] += ' '
+
     def _strip_sequences(self, text: str) -> str:
         """Strip all terminal sequences from text."""
         result = []
