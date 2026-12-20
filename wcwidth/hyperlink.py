@@ -130,7 +130,8 @@ class Hyperlink(typing.NamedTuple):
         if m is None:
             return None
         params = HyperlinkParams.parse(m.group())
-        if params is None:
+        if params is None or not params.url:
+            # An empty URL is an OSC 8 close sequence, not an open.
             return None
         close_start, close_end = cls.find_close(text, m.end())
         if (close_start, close_end) == (-1, -1):
