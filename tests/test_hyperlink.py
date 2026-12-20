@@ -60,6 +60,8 @@ def test_hyperlink_parse_valid():
     ('Hello world', 0),
     ('\x1b[31mHello\x1b[0m', 0),   # SGR, not OSC 8
     ('\x1b]8;;http://example.com\x07Hello', 0),  # open without close
+    ('\x1b]8;;\x07Hello\x1b]8;;\x07', 0),  # close is not an open
+    ('\x1b]8;id=x;\x1b\\Hello\x1b]8;;\x1b\\', 0),  # empty URL is not an open
 ])
 def test_hyperlink_parse_returns_none(text, start):
     assert Hyperlink.parse(text, start) is None
