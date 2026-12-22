@@ -111,26 +111,24 @@ class SequenceTextWrapper(textwrap.TextWrapper):
         """Generate unique hyperlink id as 8-character hex string."""
         return secrets.token_hex(4)
 
-    def _width(self, text: str) -> int:
-        """Measure text width accounting for sequences."""
+    def _width(self, text: str, limit: Optional[int] = None) -> int:
+        """
+        Measure text width accounting for sequences.
+
+        With limit, only a prefix of a long word is measured when that already exceeds it, so that
+        the word is not measured in full for each line it is broken into. Strict mode always
+        measures all of text, to raise ValueError for any sequence in it.
+        """
+        if limit is not None and len(text) > 64 and self.control_codes != 'strict':
+            head = text[:4 * max(limit, 0) + 64]
+            if len(head) < len(text) and head.isprintable():
+                head_width = self._width(head)
+                # The prefix may end inside a grapheme, which is at most 2 cells wide.
+                if head_width > limit + 2:
+                    return head_width
         return wcwidth_width(text, control_codes=self.control_codes, tabsize=self.tabsize,
                              ambiguous_width=self.ambiguous_width,
                              term_program=self.term_program)
-
-    def _width_beyond(self, text: str, limit: int) -> int:
-        """
-        Measure text width, or only that of a prefix when it already exceeds limit.
-
-        This keeps a long word from being measured in full for each line it is broken into. Strict
-        mode always measures all of text, to raise ValueError for any sequence in it.
-        """
-        head = text[:4 * max(limit, 0) + 64]
-        if self.control_codes != 'strict' and len(head) < len(text) and head.isprintable():
-            head_width = self._width(head)
-            # The prefix may end inside a grapheme, which is at most 2 cells wide.
-            if head_width > limit + 2:
-                return head_width
-        return self._width(text)
 
     _LINEBREAK_WHITESPACE_TRANS = str.maketrans({'\x85': ' ', '\u2028': ' ', '\u2029': ' '})
 
@@ -382,7 +380,7 @@ class SequenceTextWrapper(textwrap.TextWrapper):
                 chunk = chunks[-1]
                 if self.line_break == 'unicode' and chunk in _MANDATORY_BREAKS:
                     break
-                chunk_width = self._width_beyond(chunk, line_width)
+                chunk_width = self._width(chunk, line_width)
 
                 if current_width + chunk_width <= line_width:
                     current_line.append(chunks.pop())
@@ -393,7 +391,7 @@ class SequenceTextWrapper(textwrap.TextWrapper):
             # Handle chunk that's too long for any line
             if (chunks
                     and not (self.line_break == 'unicode' and chunks[-1] in _MANDATORY_BREAKS)
-                    and self._width_beyond(chunks[-1], line_width) > line_width):
+                    and self._width(chunks[-1], line_width) > line_width):
                 self._handle_long_word(
                     chunks, current_line, current_width, line_width
                 )

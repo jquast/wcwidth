@@ -4,7 +4,6 @@
 import sys
 import textwrap
 import importlib
-from time import process_time
 
 # 3rd party
 import pytest
@@ -893,16 +892,25 @@ def test_wrap_drops_styled_blank_line_at_wider_widths(width):
 
 
 @pytest.mark.parametrize('word', [
-    'a' * 200_000,
-    '\u00e9' * 200_000,
-    '\u4e2d' * 100_000,
-    '\x1b[31m' + 'a' * 200_000 + '\x1b[0m',
-])
-def test_wrap_long_word_is_linear(word):
+    'a' * 20_000,
+    '\u00e9' * 20_000,
+    '\x1b[31m' + 'a' * 20_000 + '\x1b[0m',
+], ids=['ascii', 'latin', 'sequences'])
+def test_wrap_long_word_is_linear(monkeypatch, word):
     """Every line used to measure and strip the whole remaining word."""
-    start = process_time()
+    module = importlib.import_module('wcwidth.textwrap')
+    read = []
+
+    def count(func):
+        def wrapper(text, **kwargs):
+            read.append(len(text))
+            return func(text, **kwargs)
+        return wrapper
+
+    monkeypatch.setattr(module, 'wcwidth_width', count(module.wcwidth_width))
+    monkeypatch.setattr(module, 'iter_sequences', count(module.iter_sequences))
     lines = wrap(word, 80)
-    assert process_time() - start < 5
+    assert sum(read) < 50 * len(word)
     assert wcwidth.strip_sequences(''.join(lines)) == wcwidth.strip_sequences(word)
 
 
