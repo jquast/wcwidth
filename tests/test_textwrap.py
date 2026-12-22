@@ -4,6 +4,7 @@
 import sys
 import textwrap
 import importlib
+from time import process_time
 
 # 3rd party
 import pytest
@@ -889,3 +890,30 @@ def test_wrap_drops_styled_blank_line_at_wider_widths(width):
         SGR_RED + text[:width] + SGR_RESET,
         SGR_RED + text[width:] + SGR_RESET,
     ]
+
+
+@pytest.mark.parametrize('word', [
+    'a' * 200_000,
+    '\u00e9' * 200_000,
+    '\u4e2d' * 100_000,
+    '\x1b[31m' + 'a' * 200_000 + '\x1b[0m',
+])
+def test_wrap_long_word_is_linear(word):
+    """Every line used to measure and strip the whole remaining word."""
+    start = process_time()
+    lines = wrap(word, 80)
+    assert process_time() - start < 5
+    assert wcwidth.strip_sequences(''.join(lines)) == wcwidth.strip_sequences(word)
+
+
+def test_wrap_long_word_strict_raises():
+    """Strict mode reports a sequence that is far into a long word."""
+    with pytest.raises(ValueError, match='position 5000'):
+        wrap('\u00e9' * 5000 + '\x1b[H', 10, control_codes='strict', max_lines=1)
+
+
+@pytest.mark.parametrize('tail', ['', '\u0301', '\ufe0f', '\b' * 9, '\x1b[9D', '\u200d\U0001F469'])
+def test_wrap_long_word_matches_short_prefix(tail):
+    """Lines do not depend on how much of the word follows them."""
+    word = '\U0001F468' * 200 + tail
+    assert wrap(word, 10)[:30] == wrap('\U0001F468' * 200, 10)[:30]
