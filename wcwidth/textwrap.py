@@ -111,8 +111,21 @@ class SequenceTextWrapper(textwrap.TextWrapper):
         """Generate unique hyperlink id as 8-character hex string."""
         return secrets.token_hex(4)
 
-    def _width(self, text: str) -> int:
-        """Measure text width accounting for sequences."""
+    def _width(self, text: str, limit: Optional[int] = None) -> int:
+        """
+        Measure text width accounting for sequences.
+
+        With limit, only a prefix of a long word is measured when that already exceeds it, so that
+        the word is not measured in full for each line it is broken into. Strict mode always
+        measures all of text, to raise ValueError for any sequence in it.
+        """
+        if limit is not None and len(text) > 64 and self.control_codes != 'strict':
+            head = text[:4 * max(limit, 0) + 64]
+            if len(head) < len(text) and head.isprintable():
+                head_width = self._width(head)
+                # The prefix may end inside a grapheme, which is at most 2 cells wide.
+                if head_width > limit + 2:
+                    return head_width
         return wcwidth_width(text, control_codes=self.control_codes, tabsize=self.tabsize,
                              ambiguous_width=self.ambiguous_width,
                              term_program=self.term_program)
@@ -133,6 +146,29 @@ class SequenceTextWrapper(textwrap.TextWrapper):
             if not is_seq:
                 result.append(segment)
         return ''.join(result)
+
+    @staticmethod
+    def _first_visible(text: str) -> str:
+        """
+        Return the first visible non-whitespace character of text, skipping terminal sequences.
+
+        When all visible text is whitespace, a whitespace character is returned, and when there is
+        no visible text, an empty string. Unlike :meth:`_strip_sequences`, this does not read the
+        whole of a long word.
+        """
+        blank = ''
+        idx = 0
+        while idx < len(text):
+            char = text[idx]
+            if char == '\x1b':
+                match = ZERO_WIDTH_PATTERN.match(text, idx)
+                idx = match.end() if match else idx + 1
+                continue
+            if not char.isspace():
+                return char
+            blank = char
+            idx += 1
+        return blank
 
     def _extract_sequences(self, text: str) -> str:
         """Extract only terminal sequences from text."""
@@ -333,8 +369,7 @@ class SequenceTextWrapper(textwrap.TextWrapper):
             # Drop leading whitespace (except at very start)
             # When dropping, transfer any sequences to the next chunk.
             # Only drop when actual whitespace text is present.
-            stripped = self._strip_sequences(chunks[-1])
-            if self.drop_whitespace and lines and stripped and not stripped.strip():
+            if self.drop_whitespace and lines and self._first_visible(chunks[-1]).isspace():
                 sequences = self._extract_sequences(chunks[-1])
                 del chunks[-1]
                 if sequences and chunks:
@@ -345,7 +380,7 @@ class SequenceTextWrapper(textwrap.TextWrapper):
                 chunk = chunks[-1]
                 if self.line_break == 'unicode' and chunk in _MANDATORY_BREAKS:
                     break
-                chunk_width = self._width(chunk)
+                chunk_width = self._width(chunk, line_width)
 
                 if current_width + chunk_width <= line_width:
                     current_line.append(chunks.pop())
@@ -356,7 +391,7 @@ class SequenceTextWrapper(textwrap.TextWrapper):
             # Handle chunk that's too long for any line
             if (chunks
                     and not (self.line_break == 'unicode' and chunks[-1] in _MANDATORY_BREAKS)
-                    and self._width(chunks[-1]) > line_width):
+                    and self._width(chunks[-1], line_width) > line_width):
                 self._handle_long_word(
                     chunks, current_line, current_width, line_width
                 )
@@ -388,7 +423,7 @@ class SequenceTextWrapper(textwrap.TextWrapper):
                     not chunks or
                     self.drop_whitespace and
                     len(chunks) == 1 and
-                    not self._strip_sequences(chunks[0]).strip()
+                    not self._first_visible(chunks[0]).strip()
                 )
                 if (self.max_lines is None or
                         len(lines) + 1 < self.max_lines or
