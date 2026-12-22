@@ -696,6 +696,8 @@ def test_wrap_max_lines_sequences(text, w, ml, ph, expected):
 def test_wrap_max_lines_ignores_trailing_mandatory_breaks(breaks, drop_whitespace):
     """A placeholder is only needed when another output line would be present."""
     opts = {'max_lines': 1, 'replace_whitespace': False, 'drop_whitespace': drop_whitespace}
+    assert wrap(breaks, 15, **opts) == []
+    assert wrap(breaks, 15, replace_whitespace=False, drop_whitespace=drop_whitespace) == []
     assert wrap('hello' + breaks, 15, **opts) == ['hello']
     assert wrap('hello' + breaks + 'world', 15, **opts) == ['hello [...]']
 

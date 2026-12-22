@@ -305,7 +305,7 @@ class SequenceTextWrapper(textwrap.TextWrapper):
         hyperlink_state: Optional[HyperlinkParams] = None
 
         chunks = chunks.copy()
-        if self.line_break == 'unicode':
+        if self.line_break == 'unicode' and self.max_lines is not None:
             while chunks and chunks[-1] in _MANDATORY_BREAKS:
                 chunks.pop()
         # Arrange in reverse order so items can be efficiently popped
