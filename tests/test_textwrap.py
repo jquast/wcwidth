@@ -889,3 +889,14 @@ def test_wrap_drops_styled_blank_line_at_wider_widths(width):
         SGR_RED + text[:width] + SGR_RESET,
         SGR_RED + text[width:] + SGR_RESET,
     ]
+
+
+@pytest.mark.parametrize('line_break', ['unicode', 'ascii'])
+@pytest.mark.parametrize('text,expected', [
+    (f' {SGR_RESET}\u3000', []),
+    (f'\u00a0{SGR_RESET} ', []),
+    (f'hello\n\u00a0{SGR_RESET} ', ['hello']),
+])
+def test_wrap_ends_with_mixed_whitespace_around_style(text, expected, line_break):
+    """A last line of only whitespace is dropped when a style splits different spaces."""
+    assert wrap(text, 5, line_break=line_break) == expected
