@@ -408,7 +408,7 @@ sc_wrap_uax14(void)
     char *out = NULL;
     size_t len = 0;
     const char *text = "ab \xe2\x80\xa8"
-                       " cd \x1b[31mef\x1b[0m";
+                       " cd \x1b[31mef\r\x1b[0m\ngh";
 
     opts.width = 4;
     opts.replace_whitespace = false;
