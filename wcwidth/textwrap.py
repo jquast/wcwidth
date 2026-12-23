@@ -399,9 +399,10 @@ class SequenceTextWrapper(textwrap.TextWrapper):
                             and not self._strip_sequences(current_line[-1]).strip()):
                         visible_content = self._strip_sequences(line_content)
                         if visible_content and not visible_content.strip():
-                            # A whitespace-only line is emitted only when a later chunk
-                            # follows it, so chunks is never empty here.
-                            chunks[-1] = self._extract_sequences(line_content) + chunks[-1]
+                            # Drop the whitespace-only line, moving its sequences to the text
+                            # that follows, if any.
+                            if chunks:
+                                chunks[-1] = self._extract_sequences(line_content) + chunks[-1]
                             continue
                         if visible_content and visible_content[-1].isspace():
                             line_content = self._rstrip_visible(line_content)
