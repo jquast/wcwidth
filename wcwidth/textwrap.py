@@ -245,7 +245,11 @@ class SequenceTextWrapper(textwrap.TextWrapper):
         if not stripped_chunks and text:
             return [text]
 
-        # Map the chunks back to the original text with sequences
+        return self._restore_sequences(text, stripped_chunks, char_end)
+
+    def _restore_sequences(self, text: str, stripped_chunks: list[str],
+                           char_end: list[int]) -> list[str]:
+        """Map the chunks back to the original text, keeping hard breaks separate."""
         result: list[str] = []
         stripped_pos = 0
         num_chunks = len(stripped_chunks)
@@ -256,8 +260,17 @@ class SequenceTextWrapper(textwrap.TextWrapper):
             # Start is where previous character ended (or 0 for first chunk)
             start_orig = 0 if stripped_pos == 0 else char_end[stripped_pos - 1]
 
-            # End is where next character starts. For last chunk, use sentinel
-            # to include any trailing sequences.
+            if self.line_break == 'unicode' and chunk in _MANDATORY_BREAKS:
+                # Keep escapes on the preceding line, even if they are the
+                # only content there or occur between CR and LF.
+                end_orig = char_end[stripped_pos + chunk_len - 1]
+                if end_orig - start_orig > chunk_len:
+                    result.append(self._extract_sequences(text[start_orig:end_orig]))
+                result.append(chunk)
+                if idx == num_chunks - 1 and end_orig < len(text):
+                    result.append(text[end_orig:])
+                stripped_pos += chunk_len
+                continue
             if idx == num_chunks - 1:
                 end_orig = char_end[-1]  # sentinel includes trailing sequences
             else:

@@ -363,6 +363,14 @@ def test_wrap_invalid_line_break():
 
 @pytest.mark.parametrize('control_codes', ['parse', 'strict'])
 @pytest.mark.parametrize('text,expected', [
+    (f'{SGR_RED}a{SGR_RESET}\nb', [f'{SGR_RED}a{SGR_RESET}', 'b']),
+    (f'{SGR_RED}a{SGR_RESET}\r\nb', [f'{SGR_RED}a{SGR_RESET}', 'b']),
+    (f'a\r{SGR_RESET}\nb', [f'a{SGR_RESET}', 'b']),
+    (f'a\n{SGR_RESET}', ['a', SGR_RESET]),
+    (f'a{SGR_RED}\nb', [f'a{SGR_RED}{SGR_RESET}', f'{SGR_RED}b{SGR_RESET}']),
+    (f'{SGR_RED}\nb', [f'{SGR_RED}{SGR_RESET}', f'{SGR_RED}b{SGR_RESET}']),
+    (f'a\n{SGR_RESET}\nb', ['a', SGR_RESET, 'b']),
+    (f'{OSC_HYPERLINK}\ny', [OSC_HYPERLINK, 'y']),
     ('a\nb', ['a', 'b']),
     ('a\r\nb', ['a', 'b']),
     ('a\rb', ['a', 'b']),
