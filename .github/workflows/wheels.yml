@@ -36,6 +36,8 @@ jobs:
             archs: x86_64 i686
           - os: ubuntu-24.04-arm
             archs: aarch64
+          - os: ubuntu-24.04-riscv
+            archs: riscv64
           - os: macos-latest
             archs: arm64
           - os: macos-26-intel

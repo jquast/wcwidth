@@ -79,7 +79,7 @@ test-requires = "pytest pytest-cov"
 test-command = "python -m pytest {project}/tests --verbose --durations=10 --import-mode=importlib --no-cov"
 
 [tool.cibuildwheel.linux]
-archs = [ "x86_64", "i686", "aarch64" ]
+archs = [ "x86_64", "i686", "aarch64", "riscv64" ]
 # Each arch has a native runner in wheels.yml, so nothing ships emulated and
 # untested.  manylinux2014 (glibc 2.17) rather than cibuildwheel's
 # manylinux_2_28 default: it reaches older distros and installs on newer ones.
