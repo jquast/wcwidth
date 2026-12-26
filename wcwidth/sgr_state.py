@@ -178,17 +178,20 @@ def _merge_hybrid_colors(params: list[int | tuple[int, ...]]) -> None:
 
     :param params: Parsed SGR parameters, modified in place.
     """
-    for index in range(len(params) - 1):
+    index = 0
+    while index < len(params) - 1:
         base, mode_item = params[index], params[index + 1]
-        if not isinstance(base, int) or base not in (_SGR.FG_EXTENDED, _SGR.BG_EXTENDED):
-            continue
-        if not isinstance(mode_item, tuple):
-            continue
-        mode, *components = mode_item
-        if mode == 5 and len(components) == 1:
-            params[index:index + 2] = [(base, 5, components[0])]
-        elif mode == 2 and len(components) in (3, 4):
-            params[index:index + 2] = [(base, 2, *components)]
+        if (
+            isinstance(base, int)
+            and base in (_SGR.FG_EXTENDED, _SGR.BG_EXTENDED)
+            and isinstance(mode_item, tuple)
+        ):
+            mode, *components = mode_item
+            if mode == 5 and len(components) == 1:
+                params[index:index + 2] = [(base, 5, components[0])]
+            elif mode == 2 and len(components) in (3, 4):
+                params[index:index + 2] = [(base, 2, *components)]
+        index += 1
 
 
 def _parse_sgr_params(sequence: str) -> list[int | tuple[int, ...]]:
