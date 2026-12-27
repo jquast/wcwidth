@@ -333,9 +333,9 @@ CLIP_HYPERLINK_CONTROL_CODES_CASES = [
     ('parse', 0, 3, f'{OSC_START_BEL}lin{OSC_END_BEL}'),
     ('parse', 0, 2, f'{OSC_START_BEL}li{OSC_END_BEL}'),
     ('parse', 0, 1, f'{OSC_START_BEL}l{OSC_END_BEL}'),
-    # these next two are certainly "in error"
-    ('parse', 1, 4, f'{OSC_START_BEL}ink{OSC_END_BEL}y'),
-    ('parse', 1, 3, f'{OSC_START_BEL}in{OSC_END_BEL}x'),
+    ('parse', 1, 4, f'{OSC_START_BEL}ink{OSC_END_BEL}'),
+    # Overwriting the second cell of a two-column link is still best effort.
+    ('parse', 1, 3, f'{OSC_START_BEL} x{OSC_END_BEL}'),
     ('parse', 1, 2, f'{OSC_START_BEL}i{OSC_END_BEL}'),
     ('ignore', 0, 20, f'{_HLINK_OVERWRITE}'),
     # and these two, 'xy' are missing entirely, also "in error"
@@ -361,6 +361,11 @@ CLIP_HYPERLINK_PAINTER_CASES = [
     # Hyperlink overlapping clip window -- clipped
     (f'\x1b[2D{OSC_START_BEL}abcdef{OSC_END_BEL}', 'parse', 0, 3,
      f'{OSC_START_BEL}abc{OSC_END_BEL}'),
+    # Clipping the start of a link must not add space before the next column.
+    (f'{OSC_START_BEL}link{OSC_END_BEL}\x1b[2Cok', 'parse', 1, 8,
+     f'{OSC_START_BEL}ink{OSC_END_BEL}  ok'),
+    (f'{OSC_START_BEL}中文{OSC_END_BEL}\x1b[2Cok', 'parse', 1, 8,
+     f'{OSC_START_BEL} 文{OSC_END_BEL}  ok'),
     # Bare ESC inside hyperlink in painter path
     (f'\x1b[2D{OSC_START_BEL}a\x1bb{OSC_END_BEL}', 'parse', 0, 4,
      f'{OSC_START_BEL}a\x1bb{OSC_END_BEL}'),
