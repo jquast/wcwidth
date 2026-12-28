@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Optional
 from ._width import width as wcwidth_width
 from .hyperlink import HyperlinkParams
 from .linebreak import _break_positions
+from .sgr_state import _SGR_PATTERN
 from .sgr_state import propagate_sgr as _propagate_sgr
 from .escape_sequences import ZERO_WIDTH_PATTERN, iter_sequences
 
@@ -119,8 +120,28 @@ class SequenceTextWrapper(textwrap.TextWrapper):
 
     _LINEBREAK_WHITESPACE_TRANS = str.maketrans({'\x85': ' ', '\u2028': ' ', '\u2029': ' '})
 
+    def _expand_styled_tabs(self, text: str) -> str:
+        """Count code points like str.expandtabs(), excluding SGR styling."""
+        result = []
+        column = 0
+        for segment, is_seq in iter_sequences(text):
+            if is_seq and _SGR_PATTERN.fullmatch(segment):
+                result.append(segment)
+                continue
+            for char in segment:
+                if char == '\t':
+                    spaces = self.tabsize - column % self.tabsize
+                    result.append(' ' * spaces)
+                    column += spaces
+                else:
+                    result.append(char)
+                    column = 0 if char in '\r\n' else column + 1
+        return ''.join(result)
+
     def _munge_whitespace(self, text: str) -> str:
         """Collapse Unicode mandatory breaks when replace_whitespace is set."""
+        if self.expand_tabs and '\t' in text and '\x1b[' in text and self.tabsize > 0:
+            text = self._expand_styled_tabs(text)
         text = super()._munge_whitespace(text)
         if self.replace_whitespace and self.line_break == 'unicode':
             text = text.translate(self._LINEBREAK_WHITESPACE_TRANS)
@@ -662,7 +683,8 @@ def wrap(text: str, width: int = 70, *,
         mode, so ``'strict'`` does not raise for them.
     :param tabsize: Tab stop width for tab expansion.
     :param expand_tabs: If True (default), tab characters are expanded
-        to spaces using ``tabsize``.
+        to spaces using ``tabsize``. Tab positions count code points as in
+        :meth:`str.expandtabs`, excluding SGR color and style sequences.
     :param replace_whitespace: If True (default), each ASCII whitespace character and
         U+0085, U+2028 and U+2029 are replaced with a single space after tab expansion,
         so mandatory breaks collapse. When False, ``\n``, ``\r``, ``\r\n``, ``\u000b``,

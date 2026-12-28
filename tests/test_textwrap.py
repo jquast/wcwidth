@@ -466,6 +466,29 @@ def test_wrap_tabsize_wide_chars(text, w, tabsize, expected):
     assert wrap(text, w, tabsize=tabsize) == expected
 
 
+@pytest.mark.parametrize('line_break', ['ascii', 'unicode'])
+def test_wrap_tabs_after_sgr(line_break):
+    """Coloring a column must not shift its tab stop or add a line break."""
+    label = f'{SGR_RED}abc{SGR_RESET}'
+    assert wrap(f'{label}\tX', width=5, tabsize=4, line_break=line_break) == [f'{label} X']
+
+
+def test_wrap_tabs_between_sequences():
+    """Keep the tab column across style changes and reset it at a newline."""
+    text = f'a{SGR_RED}b\tc{SGR_RESET}\td\n{SGR_RED}e{SGR_RESET}\tf'
+    assert wrap(text, width=9, tabsize=4, replace_whitespace=False) == [
+        f'a{SGR_RED}b  c{SGR_RESET}   d', f'{SGR_RED}e{SGR_RESET}   f']
+
+
+@pytest.mark.parametrize('label', ['\u4e2d', 'e\u0301', SMILEY_VS16, FAMILY_ZWJ])
+def test_wrap_styled_tabs_match_plain_text(label):
+    """Styling must preserve the existing tab expansion for plain Unicode text."""
+    plain = f'{label}\t\tX'
+    styled = f'{SGR_RED}{label}{SGR_RESET}\t\tX'
+    assert wrap(styled, 40, tabsize=4) == [
+        plain.expandtabs(4).replace(label, f'{SGR_RED}{label}{SGR_RESET}')]
+
+
 OSC_START_ST = '\x1b]8;;http://example.com\x1b\\'
 OSC_END_ST = '\x1b]8;;\x1b\\'
 OSC_START_BEL = '\x1b]8;;http://example.com\x07'

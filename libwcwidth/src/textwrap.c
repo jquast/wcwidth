@@ -331,7 +331,16 @@ expand_tabs_to(const char *text, size_t len, int ts, sbuf_t *out)
     sbuf_init(out);
     for (i = 0; i < len; i++) {
         unsigned char b = (unsigned char) text[i];
-        if (b == '\t' && ts > 0) {
+        wcwidth_esc_result_t er;
+        /* SGR styling does not advance the column used for tab expansion. */
+        if (b == ESC && wcwidth_escape_classify(text, len, i, &er) && er.type == WCWIDTH_ESC_SGR) {
+            if (!sbuf_append(out, text + i, er.length)) {
+                sbuf_free(out);
+                return false;
+            }
+            i += er.length - 1;
+        }
+        else if (b == '\t' && ts > 0) {
             int n = ts - (int) (col % (size_t) ts);
             int j;
             for (j = 0; j < n; j++) {
@@ -645,7 +654,7 @@ _split(const char *text, size_t text_len, const wcwidth_wrap_opts_t *opts, chunk
 
     cl_init(out);
 
-    if (opts->expand_tabs) {
+    if (opts->expand_tabs && opts->tabsize > 0 && text_len && memchr(text, '\t', text_len)) {
         if (!expand_tabs_to(text, text_len, opts->tabsize, &proc))
             return false;
     }

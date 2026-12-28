@@ -199,6 +199,22 @@ TEST(wrap_lines_u8)
     free(out);
 }
 
+TEST(wrap_tabs_after_sgr)
+{
+    const char text[] = "\x1b[31mabc\x1b[0m\tX";
+    const char expected[] = "\x1b[31mabc\x1b[0m X";
+    char *out = NULL;
+    size_t len = 0;
+    wcwidth_wrap_opts_t o = WCWIDTH_WRAP_OPTS_DEFAULT;
+
+    o.width = 5;
+    o.tabsize = 4;
+    ASSERT_EQ(0, wcwidth_wrap_u8(text, sizeof(text) - 1, &o, &out, &len));
+    ASSERT_EQ(sizeof(expected) - 1, len);
+    ASSERT_EQ(0, memcmp(out, expected, len));
+    free(out);
+}
+
 /*
  * tabsize <= 0 is documented to pass tabs through unchanged; disabling
  * replace_whitespace isolates that from the whitespace-normalization pass.
@@ -986,6 +1002,7 @@ main(void)
     RUN_TEST(wrap_u32_parity);
     RUN_TEST(wrap_text_u32_parity);
     RUN_TEST(wrap_lines_u8);
+    RUN_TEST(wrap_tabs_after_sgr);
     RUN_TEST(wrap_tabsize_zero);
     RUN_TEST(wrap_lone_continuation_bytes);
     RUN_TEST(wrap_unknown_escape);
