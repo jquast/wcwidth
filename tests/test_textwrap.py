@@ -1014,6 +1014,12 @@ def test_wrap_long_word_grapheme_cut_at_prefix():
     assert ''.join(result) == word
 
 
+def test_wrap_long_word_zero_width():
+    """A long zero-width word measures fully and fits one line."""
+    word = '\u0301' * 400
+    assert wrap(word, 80) == [word]
+
+
 @pytest.mark.parametrize('line_break', ['unicode', 'ascii'])
 @pytest.mark.parametrize('text,expected', [
     (f' {SGR_RESET}\u3000', []),

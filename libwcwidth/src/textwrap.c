@@ -333,7 +333,9 @@ expand_tabs_to(const char *text, size_t len, int ts, sbuf_t *out)
         unsigned char b = (unsigned char) text[i];
         wcwidth_esc_result_t er = {
             .type = WCWIDTH_ESC_UNRECOGNIZED, .start = text + i, .length = 1};
-        if (b == ESC && wcwidth_escape_classify(text, len, i, &er) && er.type == WCWIDTH_ESC_SGR) {
+        if (b == ESC)
+            wcwidth_escape_classify(text, len, i, &er);
+        if (er.type == WCWIDTH_ESC_SGR) {
             /* SGR styling does not advance the tab column. */
             if (!sbuf_append(out, text + i, er.length)) {
                 sbuf_free(out);
