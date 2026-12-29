@@ -691,6 +691,22 @@ def test_wrap_max_lines_sequences(text, w, ml, ph, expected):
     assert wrap(text, w, max_lines=ml, placeholder=ph) == expected
 
 
+@pytest.mark.parametrize('drop_whitespace', [True, False])
+@pytest.mark.parametrize('breaks', ['\n', '\n\n', '\r\n\u2028'])
+def test_wrap_max_lines_ignores_trailing_mandatory_breaks(breaks, drop_whitespace):
+    """Trailing mandatory line breaks do not produce a truncation placeholder."""
+    opts = {'max_lines': 1, 'replace_whitespace': False, 'drop_whitespace': drop_whitespace}
+    assert not wrap(breaks, 15, **opts)
+    assert wrap('hello' + breaks, 15, **opts) == ['hello']
+    assert wrap('hello' + breaks + 'world', 15, **opts) == ['hello [...]']
+
+
+def test_wrap_max_lines_trailing_break_ascii_mode():
+    """Ascii mode collapses newlines to spaces before wrapping."""
+    assert wrap('hello\n\n', 15, max_lines=1, line_break='ascii') == ['hello']
+    assert wrap('hello\n\nworld', 15, max_lines=1, line_break='ascii') == ['hello  world']
+
+
 def test_wrap_max_lines_hyperlink_closed():
     """Truncation inside a hyperlink closes it before the placeholder."""
     text = f'{OSC_START_ST}Click here please{OSC_END_ST}'

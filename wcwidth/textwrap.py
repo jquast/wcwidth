@@ -304,8 +304,13 @@ class SequenceTextWrapper(textwrap.TextWrapper):
 
         hyperlink_state: Optional[HyperlinkParams] = None
 
+        # Drop trailing mandatory breaks before reversing. Trailing breaks add a
+        # truncation placeholder when max_lines is set.
+        if self.line_break == 'unicode' and self.max_lines is not None:
+            while chunks and chunks[-1] in _MANDATORY_BREAKS:
+                chunks.pop()
         # Arrange in reverse order so items can be efficiently popped
-        chunks = list(reversed(chunks))
+        chunks.reverse()
 
         while chunks:
             # A mandatory break begins a new line; omit empty lines.
