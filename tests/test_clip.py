@@ -587,6 +587,18 @@ def test_clip_strict_indeterminate_raises(seq, cap_name):
         clip(f'hello{seq}world', 0, 10, control_codes='strict')
 
 
+@pytest.mark.parametrize('text,match', [
+    ('hello\x01world', 'Illegal control character'),
+    ('hello\x85world', 'Illegal control character'),
+    ('hello\nworld', 'Vertical movement character'),
+    ('ab\x08\x01cd', 'Illegal control character'),
+])
+def test_clip_strict_bare_control_raises(text, match):
+    """Clip() strict mode raises on bare illegal/vertical control characters."""
+    with pytest.raises(ValueError, match=match):
+        clip(text, 0, 20, control_codes='strict')
+
+
 @pytest.mark.parametrize('seq,cap_name', INDETERMINATE_SEQUENCES)
 def test_clip_parse_indeterminate_preserved(seq, cap_name):
     """Clip() parse mode preserves indeterminate sequences as zero-width."""
