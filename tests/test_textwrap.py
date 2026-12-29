@@ -983,3 +983,14 @@ def test_wrap_long_word_grapheme_cut_at_prefix():
     result = wrap(word, 10)
     assert all(wcwidth.width(line) <= 10 for line in result)
     assert ''.join(result) == word
+
+
+@pytest.mark.parametrize('line_break', ['unicode', 'ascii'])
+@pytest.mark.parametrize('text,expected', [
+    (f' {SGR_RESET}\u3000', []),
+    (f'\u00a0{SGR_RESET} ', []),
+    (f'hello\n\u00a0{SGR_RESET} ', ['hello']),
+])
+def test_wrap_ends_with_mixed_whitespace_around_style(text, expected, line_break):
+    """A trailing whitespace-only line with a style is dropped."""
+    assert wrap(text, 5, line_break=line_break) == expected
