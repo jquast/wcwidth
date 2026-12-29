@@ -249,6 +249,21 @@ def test_wrap_fix_sentence_endings(text, w, expected):
     assert wrap(text, w, fix_sentence_endings=True) == expected
 
 
+@pytest.mark.parametrize('line_break', ['unicode', 'ascii'])
+@pytest.mark.parametrize('text,w,expected', [
+    (f'{SGR_RED}Failed.{SGR_RESET} Retry.', 15, [f'{SGR_RED}Failed.{SGR_RESET}  Retry.']),
+    (f'{SGR_RED}Failed.{SGR_RESET} Retry.', 14, [f'{SGR_RED}Failed.{SGR_RESET}', 'Retry.']),
+    (f'{SGR_RED}OK{SGR_RESET}. Continue.', 15, [f'{SGR_RED}OK{SGR_RESET}. Continue.']),
+])
+def test_wrap_fix_sentence_endings_sequences(text, w, expected, line_break):
+    assert wrap(text, w, fix_sentence_endings=True, line_break=line_break) == expected
+
+
+def test_wrap_fix_sentence_endings_trailing_escape():
+    """A reset at the end keeps its style and drops the trailing space."""
+    assert wrap(f'A. {SGR_RESET}', 10, fix_sentence_endings=True) == [f'A.{SGR_RESET}']
+
+
 # Comprehensive stdlib compatibility
 TEXTWRAP_KWARGS = [
     {'break_long_words': False, 'drop_whitespace': False},

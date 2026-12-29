@@ -126,6 +126,13 @@ class SequenceTextWrapper(textwrap.TextWrapper):
             text = text.translate(self._LINEBREAK_WHITESPACE_TRANS)
         return text
 
+    def _fix_sentence_endings(self, chunks: list[str]) -> None:
+        """Apply the sentence spacing rule to visible text, keeping sequences."""
+        for idx in range(1, len(chunks)):
+            if (self._strip_sequences(chunks[idx]) == ' '
+                    and self.sentence_end_re.search(self._strip_sequences(chunks[idx - 1]))):
+                chunks[idx] += ' '
+
     def _strip_sequences(self, text: str) -> str:
         """Strip all terminal sequences from text."""
         result = []
