@@ -537,6 +537,7 @@ static bool
 _split_uax14(const char *text, size_t len, chunklist_t *out, const wcwidth_wrap_opts_t *opts)
 {
     uint32_t *cps = NULL;
+    size_t *char_start = NULL;
     size_t *char_end = NULL;
     size_t *breaks = NULL;
     uint8_t *mandatory = NULL;
@@ -547,8 +548,11 @@ _split_uax14(const char *text, size_t len, chunklist_t *out, const wcwidth_wrap_
     bool ok = false;
 
     cps = malloc((len + 1) * sizeof(*cps));
+    char_start = malloc((len + 1) * sizeof(*char_start));
     char_end = malloc((len + 1) * sizeof(*char_end));
     if (cps == NULL)
+        goto done;
+    if (char_start == NULL)
         goto done;
     if (char_end == NULL)
         goto done;
@@ -563,6 +567,7 @@ _split_uax14(const char *text, size_t len, chunklist_t *out, const wcwidth_wrap_
             i += r.length;
             continue;
         }
+        char_start[nvis] = i;
         cp = utf8_decode(text + i, len - i, &slen);
         i += slen;
         cps[nvis] = cp;
@@ -588,14 +593,28 @@ _split_uax14(const char *text, size_t len, chunklist_t *out, const wcwidth_wrap_
             size_t end;
             end = (b + 1 < nbreaks) ? char_end[k - 1] : len;
             if (mandatory[b]) {
-                size_t marker = (k >= 2) ? char_end[k - 2] : start;
-                if (cps[k - 1] == '\n' && k >= 2 && cps[k - 2] == '\r')
-                    marker = (k >= 3) ? char_end[k - 3] : start;
-                if (marker > start) {
-                    if (!cl_push(out, text + start, marker - start))
+                bool crlf = (k >= 2 && cps[k - 1] == '\n' && cps[k - 2] == '\r');
+                size_t break_cp = crlf ? k - 2 : k - 1;
+                size_t break_off = char_start[break_cp];
+
+                /* Text before the break, including escapes, stays on the
+                 * prior line. */
+                if (break_off > start) {
+                    if (!cl_push(out, text + start, break_off - start))
                         goto done;
                 }
-                if (!cl_push(out, text + marker, end - marker))
+                if (crlf) {
+                    /* Escapes can sit between CR and LF. */
+                    size_t esc_start = char_end[k - 2];
+                    size_t esc_end = char_start[k - 1];
+                    if (esc_end > esc_start) {
+                        if (!cl_push(out, text + esc_start, esc_end - esc_start))
+                            goto done;
+                    }
+                    if (!cl_push(out, "\r\n", 2))
+                        goto done;
+                }
+                else if (!cl_push(out, text + break_off, end - break_off))
                     goto done;
             }
             else {
@@ -624,6 +643,7 @@ _split_uax14(const char *text, size_t len, chunklist_t *out, const wcwidth_wrap_
 
 done:
     free(cps);
+    free(char_start);
     free(char_end);
     free(breaks);
     free(mandatory);

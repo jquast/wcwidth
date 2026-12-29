@@ -245,7 +245,14 @@ class SequenceTextWrapper(textwrap.TextWrapper):
         if not stripped_chunks and text:
             return [text]
 
-        # Map the chunks back to the original text with sequences
+        return self._restore_sequences(text, stripped_chunks, char_end)
+
+    def _restore_sequences(self, text: str, stripped_chunks: list[str],
+                           char_end: list[int]) -> list[str]:
+        """Map stripped chunks back to the original text.
+
+        Keep escapes separate from hard line breaks.
+        """
         result: list[str] = []
         stripped_pos = 0
         num_chunks = len(stripped_chunks)
@@ -253,18 +260,31 @@ class SequenceTextWrapper(textwrap.TextWrapper):
         for idx, chunk in enumerate(stripped_chunks):
             chunk_len = len(chunk)
 
-            # Start is where previous character ended (or 0 for first chunk)
+            # Start is where the previous character ended (0 for the first chunk).
             start_orig = 0 if stripped_pos == 0 else char_end[stripped_pos - 1]
 
-            # End is where next character starts. For last chunk, use sentinel
-            # to include any trailing sequences.
+            if self.line_break == 'unicode' and chunk in _MANDATORY_BREAKS:
+                # End at the break character, not the sentinel, so a sequence
+                # after the break stays in its own chunk.
+                end_orig = char_end[stripped_pos + chunk_len - 1]
+                if end_orig - start_orig > chunk_len:
+                    # Escapes sit before the break. Keep them on the prior line
+                    # so the break chunk stays a pure mandatory break.
+                    result.append(self._extract_sequences(text[start_orig:end_orig]))
+                result.append(chunk)
+                if idx == num_chunks - 1 and end_orig < len(text):
+                    result.append(text[end_orig:])
+                stripped_pos += chunk_len
+                continue
+
+            # End is where the next character starts. The last chunk uses the
+            # sentinel to include trailing sequences.
             if idx == num_chunks - 1:
-                end_orig = char_end[-1]  # sentinel includes trailing sequences
+                end_orig = char_end[-1]
             else:
                 end_orig = char_end[stripped_pos + chunk_len - 1]
 
-            # Extract the corresponding portion from the original text
-            # Skip empty chunks (from virtual spaces inserted at OSC boundaries)
+            # Skip empty chunks (from virtual spaces at OSC boundaries).
             if start_orig != end_orig:
                 result.append(text[start_orig:end_orig])
             stripped_pos += chunk_len

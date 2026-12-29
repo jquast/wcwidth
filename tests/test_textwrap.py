@@ -374,6 +374,14 @@ def test_wrap_invalid_line_break():
     ('a\u2029b', ['a', 'b']),
     ('\n', []),
     ('\r\n', []),
+    (f'{SGR_RED}a{SGR_RESET}\nb', [f'{SGR_RED}a{SGR_RESET}', 'b']),
+    (f'{SGR_RED}a{SGR_RESET}\r\nb', [f'{SGR_RED}a{SGR_RESET}', 'b']),
+    (f'a\r{SGR_RESET}\nb', [f'a{SGR_RESET}', 'b']),
+    (f'a\n{SGR_RESET}', ['a', SGR_RESET]),
+    (f'a{SGR_RED}\nb', [f'a{SGR_RED}{SGR_RESET}', f'{SGR_RED}b{SGR_RESET}']),
+    (f'{SGR_RED}\nb', [f'{SGR_RED}{SGR_RESET}', f'{SGR_RED}b{SGR_RESET}']),
+    (f'a\n{SGR_RESET}\nb', ['a', SGR_RESET, 'b']),
+    (f'{OSC_HYPERLINK}\ny', [OSC_HYPERLINK, 'y']),
 ])
 def test_wrap_mandatory_breaks(text, expected, control_codes):
     assert wrap(text, 10, replace_whitespace=False, control_codes=control_codes) == expected
@@ -705,6 +713,13 @@ def test_wrap_max_lines_trailing_break_ascii_mode():
     """Ascii mode collapses newlines to spaces before wrapping."""
     assert wrap('hello\n\n', 15, max_lines=1, line_break='ascii') == ['hello']
     assert wrap('hello\n\nworld', 15, max_lines=1, line_break='ascii') == ['hello  world']
+
+
+@pytest.mark.parametrize('breaks', ['\n\n', '\r\n\r\n'])
+def test_wrap_max_lines_styled_trailing_breaks(breaks):
+    """A styled word before trailing breaks keeps its style and gains no placeholder."""
+    word = f'{SGR_RED}ERROR{SGR_RESET}'
+    assert wrap(word + breaks, 10, replace_whitespace=False, max_lines=1) == [word]
 
 
 def test_wrap_max_lines_hyperlink_closed():

@@ -5,6 +5,8 @@ History
 0.9.7 *unreleased*
   * **Bugfix** `wrap()`_ no longer emits a truncation placeholder for trailing mandatory line
     breaks when ``max_lines`` is set, in Python and libwcwidth, `PR #342`_.
+  * **Bugfix** `wrap()`_ keeps hard line breaks after terminal escape sequences when
+    ``replace_whitespace=False``, in Python and libwcwidth, `PR #343`_.
 
 0.9.6 *2026-12-03*
   * **Bugfix** `wrap()`_ no longer leaves whitespace before a trailing style sequence when
@@ -386,6 +388,7 @@ https://www.cl.cam.ac.uk/~mgk25/ucs/wcwidth.c::
 .. _`PR #336`: https://github.com/jquast/wcwidth/pull/336
 .. _`PR #338`: https://github.com/jquast/wcwidth/pull/337
 .. _`PR #342`: https://github.com/jquast/wcwidth/pull/342
+.. _`PR #343`: https://github.com/jquast/wcwidth/pull/343
 .. _`Issue #101`: https://github.com/jquast/wcwidth/issues/101
 .. _`Issue #155`: https://github.com/jquast/wcwidth/issues/155
 .. _`Issue #211`: https://github.com/jquast/wcwidth/issues/211
