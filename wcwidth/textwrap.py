@@ -46,6 +46,15 @@ _MANDATORY_BREAKS = frozenset(('\n', '\r', '\r\n', '\x0b', '\x0c', '\x85',
 _PLAIN_ASCII = re.compile(r'[!-/:-@\[-`{-~](?=[^ ])| (?=[!-/:-@\[-`{-~])|[([{] ')
 _PLAIN_CHUNK = re.compile(r'\S+|\s+')
 
+# Shortest chunk worth the prefix shortcut in _width(). Shorter chunks are
+# measured in full.
+_WIDTH_PREFIX_MIN_LEN = 64
+
+# Extra cells that a prefix may report when it cuts a grapheme cluster. A
+# grapheme is at most 2 cells wide, so a prefix that ends mid-grapheme is
+# within this margin of the true width.
+_GRAPHEME_CUT_MARGIN = 2
+
 
 class SequenceTextWrapper(textwrap.TextWrapper):
     """
@@ -111,8 +120,22 @@ class SequenceTextWrapper(textwrap.TextWrapper):
         """Generate unique hyperlink id as 8-character hex string."""
         return secrets.token_hex(4)
 
-    def _width(self, text: str) -> int:
-        """Measure text width accounting for sequences."""
+    def _width(self, text: str, limit: Optional[int] = None) -> int:
+        """Measure text width accounting for sequences.
+
+        With ``limit``, measure only a prefix of a long word when the prefix
+        already exceeds the limit. Strict mode measures all of the text so it
+        can raise for any sequence.
+        """
+        if (limit is not None and len(text) > _WIDTH_PREFIX_MIN_LEN
+                and self.control_codes != 'strict'):
+            # Four code points per cell plus padding is long enough to exceed
+            # the limit even for narrow text, and short enough to stay cheap.
+            head = text[:4 * max(limit, 0) + _WIDTH_PREFIX_MIN_LEN]
+            if len(head) < len(text) and head.isprintable():
+                head_width = self._width(head)
+                if head_width > limit + _GRAPHEME_CUT_MARGIN:
+                    return head_width
         return wcwidth_width(text, control_codes=self.control_codes, tabsize=self.tabsize,
                              ambiguous_width=self.ambiguous_width,
                              term_program=self.term_program)
@@ -148,6 +171,28 @@ class SequenceTextWrapper(textwrap.TextWrapper):
             if is_seq:
                 result.append(segment)
         return ''.join(result)
+
+    @staticmethod
+    def _first_visible(text: str) -> str:
+        """Return the first visible non-whitespace character, skipping sequences.
+
+        A whitespace character is returned when all visible text is whitespace,
+        and an empty string when there is no visible text. This stops at the
+        first visible character instead of reading the whole of a long word.
+        """
+        blank = ''
+        idx = 0
+        while idx < len(text):
+            char = text[idx]
+            if char == '\x1b':
+                match = ZERO_WIDTH_PATTERN.match(text, idx)
+                idx = match.end() if match else idx + 1
+                continue
+            if not char.isspace():
+                return char
+            blank = char
+            idx += 1
+        return blank
 
     def _split_breaks(self, text: str) -> list[str]:
         """Split text at UAX #14 break opportunities, keeping the break character."""
@@ -364,9 +409,7 @@ class SequenceTextWrapper(textwrap.TextWrapper):
 
             # Drop leading whitespace (except at very start)
             # When dropping, transfer any sequences to the next chunk.
-            # Only drop when actual whitespace text is present.
-            stripped = self._strip_sequences(chunks[-1])
-            if self.drop_whitespace and lines and stripped and not stripped.strip():
+            if self.drop_whitespace and lines and self._first_visible(chunks[-1]).isspace():
                 sequences = self._extract_sequences(chunks[-1])
                 del chunks[-1]
                 if sequences and chunks:
@@ -377,7 +420,7 @@ class SequenceTextWrapper(textwrap.TextWrapper):
                 chunk = chunks[-1]
                 if self.line_break == 'unicode' and chunk in _MANDATORY_BREAKS:
                     break
-                chunk_width = self._width(chunk)
+                chunk_width = self._width(chunk, line_width)
 
                 if current_width + chunk_width <= line_width:
                     current_line.append(chunks.pop())
@@ -388,7 +431,7 @@ class SequenceTextWrapper(textwrap.TextWrapper):
             # Handle chunk that's too long for any line
             if (chunks
                     and not (self.line_break == 'unicode' and chunks[-1] in _MANDATORY_BREAKS)
-                    and self._width(chunks[-1]) > line_width):
+                    and self._width(chunks[-1], line_width) > line_width):
                 self._handle_long_word(
                     chunks, current_line, current_width, line_width
                 )
@@ -420,7 +463,7 @@ class SequenceTextWrapper(textwrap.TextWrapper):
                     not chunks or
                     self.drop_whitespace and
                     len(chunks) == 1 and
-                    not self._strip_sequences(chunks[0]).strip()
+                    not self._first_visible(chunks[0]).strip()
                 )
                 if (self.max_lines is None or
                         len(lines) + 1 < self.max_lines or

@@ -935,3 +935,51 @@ def test_wrap_drops_styled_blank_line_at_wider_widths(width):
         SGR_RED + text[:width] + SGR_RESET,
         SGR_RED + text[width:] + SGR_RESET,
     ]
+
+
+@pytest.mark.parametrize('word', [
+    'a' * 20_000,
+    '\u00e9' * 20_000,
+    '\x1b[31m' + 'a' * 20_000 + '\x1b[0m',
+], ids=['ascii', 'latin', 'sequences'])
+def test_wrap_long_word_is_linear(monkeypatch, word):
+    """Wrapping a long word measures a bounded amount of text."""
+    module = importlib.import_module('wcwidth.textwrap')
+    read = []
+
+    def count(func):
+        def wrapper(text, **kwargs):
+            read.append(len(text))
+            return func(text, **kwargs)
+        return wrapper
+
+    monkeypatch.setattr(module, 'wcwidth_width', count(module.wcwidth_width))
+    monkeypatch.setattr(module, 'iter_sequences', count(module.iter_sequences))
+    lines = wrap(word, 80)
+    # Quadratic behaviour reads about 250 times the word length, so 50 times
+    # leaves room while still catching it.
+    assert sum(read) < 50 * len(word)
+    assert wcwidth.strip_sequences(''.join(lines)) == wcwidth.strip_sequences(word)
+
+
+def test_wrap_long_word_strict_raises():
+    """Strict mode reports a sequence far into a long word."""
+    with pytest.raises(ValueError, match='position 5000'):
+        wrap('\u00e9' * 5000 + '\x1b[H', 10, control_codes='strict', max_lines=1)
+
+
+@pytest.mark.parametrize('tail', ['', '\u0301', '\ufe0f', '\b' * 9, '\x1b[9D', '\u200d\U0001F469'])
+def test_wrap_long_word_matches_short_prefix(tail):
+    """The first lines match when a tail is added to a long word."""
+    word = '\U0001F468' * 200 + tail
+    assert wrap(word, 10)[:30] == wrap('\U0001F468' * 200, 10)[:30]
+
+
+def test_wrap_long_word_grapheme_cut_at_prefix():
+    """A prefix that ends mid-grapheme still wraps within the width."""
+    # One narrow char plus 52 flags makes 105 code points. The width-10 prefix
+    # is 104 code points, which ends after the first half of the last flag.
+    word = 'a' + '\U0001F1FA\U0001F1F8' * 52
+    result = wrap(word, 10)
+    assert all(wcwidth.width(line) <= 10 for line in result)
+    assert ''.join(result) == word

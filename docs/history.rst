@@ -9,6 +9,7 @@ History
     ``replace_whitespace=False``, in Python and libwcwidth, `PR #343`_.
   * **Bugfix** `wrap()`_ fixes sentence spacing for text that carries terminal escape
     sequences, `PR #344`_.
+  * **Improved** performance of `wrap()`_ on long words, `PR #350`_.
 
 0.9.6 *2026-12-03*
   * **Bugfix** `wrap()`_ no longer leaves whitespace before a trailing style sequence when
@@ -392,6 +393,7 @@ https://www.cl.cam.ac.uk/~mgk25/ucs/wcwidth.c::
 .. _`PR #342`: https://github.com/jquast/wcwidth/pull/342
 .. _`PR #343`: https://github.com/jquast/wcwidth/pull/343
 .. _`PR #344`: https://github.com/jquast/wcwidth/pull/344
+.. _`PR #350`: https://github.com/jquast/wcwidth/pull/350
 .. _`Issue #101`: https://github.com/jquast/wcwidth/issues/101
 .. _`Issue #155`: https://github.com/jquast/wcwidth/issues/155
 .. _`Issue #211`: https://github.com/jquast/wcwidth/issues/211
