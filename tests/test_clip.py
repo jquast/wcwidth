@@ -599,6 +599,18 @@ def test_clip_strict_bare_control_raises(text, match):
         clip(text, 0, 20, control_codes='strict')
 
 
+@pytest.mark.parametrize('overtyping', [False, True])
+def test_clip_strict_bare_control_past_window_raises(overtyping):
+    """Strict mode validates past the clip window end, like width()."""
+    with pytest.raises(ValueError, match='Illegal control character'):
+        clip('helloX\x01', 0, 5, control_codes='strict', overtyping=overtyping)
+    with pytest.raises(ValueError, match='Vertical movement character'):
+        clip('helloX\n', 0, 5, control_codes='strict', overtyping=overtyping)
+    with pytest.raises(ValueError, match='Illegal control character'):
+        clip('\x1b[31mhelloX\x01', 0, 5, control_codes='strict',
+             overtyping=overtyping)
+
+
 @pytest.mark.parametrize('seq,cap_name', INDETERMINATE_SEQUENCES)
 def test_clip_parse_indeterminate_preserved(seq, cap_name):
     """Clip() parse mode preserves indeterminate sequences as zero-width."""
