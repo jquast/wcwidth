@@ -122,7 +122,8 @@ class SequenceTextWrapper(textwrap.TextWrapper):
         return secrets.token_hex(4)
 
     def _width(self, text: str, limit: Optional[int] = None) -> int:
-        """Measure text width accounting for sequences.
+        """
+        Measure text width accounting for sequences.
 
         With ``limit``, measure a prefix and return its width when the prefix
         exceeds the limit. Strict mode measures the whole text, so it can raise
@@ -144,7 +145,8 @@ class SequenceTextWrapper(textwrap.TextWrapper):
     _LINEBREAK_WHITESPACE_TRANS = str.maketrans({'\x85': ' ', '\u2028': ' ', '\u2029': ' '})
 
     def _expand_styled_tabs(self, text: str) -> str:
-        """Count code points like ``str.expandtabs()``, skipping SGR styling.
+        """
+        Count code points like ``str.expandtabs()``, skipping SGR styling.
 
         SGR sequences do not advance the tab column. Other sequences keep the
         code-point count that ``str.expandtabs()`` gives them.
@@ -199,11 +201,12 @@ class SequenceTextWrapper(textwrap.TextWrapper):
 
     @staticmethod
     def _first_visible(text: str) -> str:
-        """Return the first visible non-whitespace character, skipping sequences.
+        """
+        Return the first visible non-whitespace character, skipping sequences.
 
-        A whitespace character is returned when all visible text is whitespace,
-        and an empty string when there is no visible text. This stops at the
-        first visible character instead of reading the whole of a long word.
+        A whitespace character is returned when all visible text is whitespace, and an empty string
+        when there is no visible text. This stops at the first visible character instead of reading
+        the whole of a long word.
         """
         blank = ''
         idx = 0
@@ -326,7 +329,8 @@ class SequenceTextWrapper(textwrap.TextWrapper):
 
     def _restore_sequences(self, text: str, stripped_chunks: list[str],
                            char_end: list[int]) -> list[str]:
-        """Map stripped chunks back to the original text.
+        """
+        Map stripped chunks back to the original text.
 
         Keep escapes separate from hard line breaks.
         """
