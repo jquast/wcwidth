@@ -324,6 +324,11 @@ def test_wrap_long_text_ascii_mode(benchmark):
     benchmark(wcwidth.wrap, text, 40, line_break='ascii')
 
 
+def test_wrap_long_word(benchmark):
+    """Benchmark wrap() with a single long word."""
+    benchmark(wcwidth.wrap, 'a' * 20_000, 80)
+
+
 def test_iter_line_breaks_ascii(benchmark):
     """Benchmark iter_line_breaks() with ASCII text."""
     text = 'The quick brown fox jumps over the lazy dog. ' * 20

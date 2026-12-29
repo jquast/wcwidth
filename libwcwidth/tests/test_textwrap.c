@@ -199,6 +199,38 @@ TEST(wrap_lines_u8)
     free(out);
 }
 
+TEST(wrap_tabs_after_sgr)
+{
+    const char text[] = "\x1b[31mabc\x1b[0m\tX";
+    const char expected[] = "\x1b[31mabc\x1b[0m X";
+    char *out = NULL;
+    size_t len = 0;
+    wcwidth_wrap_opts_t o = WCWIDTH_WRAP_OPTS_DEFAULT;
+
+    o.width = 5;
+    o.tabsize = 4;
+    ASSERT_EQ(0, wcwidth_wrap_u8(text, sizeof(text) - 1, &o, &out, &len));
+    ASSERT_EQ(sizeof(expected) - 1, len);
+    ASSERT_EQ(0, memcmp(out, expected, len));
+    free(out);
+}
+
+TEST(wrap_tabs_after_non_sgr)
+{
+    const char text[] = "\x1bHa\tX";
+    const char expected[] = "\x1bHa X";
+    char *out = NULL;
+    size_t len = 0;
+    wcwidth_wrap_opts_t o = WCWIDTH_WRAP_OPTS_DEFAULT;
+
+    o.width = 5;
+    o.tabsize = 4;
+    ASSERT_EQ(0, wcwidth_wrap_u8(text, sizeof(text) - 1, &o, &out, &len));
+    ASSERT_EQ(sizeof(expected) - 1, len);
+    ASSERT_EQ(0, memcmp(out, expected, len));
+    free(out);
+}
+
 /*
  * tabsize <= 0 is documented to pass tabs through unchanged; disabling
  * replace_whitespace isolates that from the whitespace-normalization pass.
@@ -924,6 +956,67 @@ TEST(wrap_mandatory_breaks)
     ASSERT_EQ(0, wcwidth_wrap_u8("\r\n", 2, &o, &out, &len));
     ASSERT_EQ((int64_t) 0, (int64_t) len);
     free(out);
+
+    {
+        const char *styled[] = {"\x1b[31ma\x1b[0m", "b"};
+        const char *opener[] = {"a\x1b[31m", "b"};
+        const char *leading[] = {"\x1b[31m", "b"};
+        const char *between[] = {"a", "\x1b[0m", "b"};
+        const char *text = "\x1b[31ma\x1b[0m\r\nb";
+
+        ASSERT_EQ(0, wcwidth_wrap_u8(text, strlen(text), &o, &out, &len));
+        check_lines(out, len, styled, 2);
+        free(out);
+        text = "\x1b[31ma\x1b[0m\nb";
+        ASSERT_EQ(0, wcwidth_wrap_u8(text, strlen(text), &o, &out, &len));
+        check_lines(out, len, styled, 2);
+        free(out);
+        text = "\x1b[31ma\r\x1b[0m\nb";
+        ASSERT_EQ(0, wcwidth_wrap_u8(text, strlen(text), &o, &out, &len));
+        check_lines(out, len, styled, 2);
+        free(out);
+        text = "a\x1b[31m\nb";
+        ASSERT_EQ(0, wcwidth_wrap_u8(text, strlen(text), &o, &out, &len));
+        check_lines(out, len, opener, 2);
+        free(out);
+        text = "\x1b[31m\nb";
+        ASSERT_EQ(0, wcwidth_wrap_u8(text, strlen(text), &o, &out, &len));
+        check_lines(out, len, leading, 2);
+        free(out);
+        text = "a\n\x1b[0m\nb";
+        ASSERT_EQ(0, wcwidth_wrap_u8(text, strlen(text), &o, &out, &len));
+        check_lines(out, len, between, 3);
+        free(out);
+    }
+}
+
+TEST(wrap_max_lines_ignores_trailing_mandatory_breaks)
+{
+    char *out;
+    size_t len;
+    wcwidth_wrap_opts_t opts = WCWIDTH_WRAP_OPTS_DEFAULT;
+    const char *only_line[] = {"hello"};
+    const char *truncated[] = {"hello [...]"};
+    const char *trailing_breaks = "hello\r\n\xe2\x80\xa8";
+    const char *extra_line = "hello\r\n\xe2\x80\xa8world";
+    const char *only_breaks = "\r\n\xe2\x80\xa8";
+
+    opts.width = 15;
+    opts.max_lines = 1;
+    opts.replace_whitespace = false;
+    opts.drop_whitespace = false;
+
+    ASSERT_EQ(0, wcwidth_wrap_u8(trailing_breaks, strlen(trailing_breaks), &opts, &out, &len));
+    check_lines(out, len, only_line, 1);
+    free(out);
+
+    ASSERT_EQ(0, wcwidth_wrap_u8(extra_line, strlen(extra_line), &opts, &out, &len));
+    check_lines(out, len, truncated, 1);
+    free(out);
+
+    ASSERT_EQ(0, wcwidth_wrap_u8(only_breaks, strlen(only_breaks), &opts, &out, &len));
+    ASSERT_EQ((int64_t) 0, (int64_t) len);
+    free(out);
 }
 
 TEST(wrap_ascii_mode)
@@ -986,6 +1079,8 @@ main(void)
     RUN_TEST(wrap_u32_parity);
     RUN_TEST(wrap_text_u32_parity);
     RUN_TEST(wrap_lines_u8);
+    RUN_TEST(wrap_tabs_after_sgr);
+    RUN_TEST(wrap_tabs_after_non_sgr);
     RUN_TEST(wrap_tabsize_zero);
     RUN_TEST(wrap_lone_continuation_bytes);
     RUN_TEST(wrap_unknown_escape);
@@ -1014,6 +1109,7 @@ main(void)
     RUN_TEST(wrap_break_on_hyphens);
     RUN_TEST(wrap_empty_line);
     RUN_TEST(wrap_mandatory_breaks);
+    RUN_TEST(wrap_max_lines_ignores_trailing_mandatory_breaks);
     RUN_TEST(wrap_ascii_mode);
     RUN_TEST(wrap_ascii_mode_spaces_and_escapes);
     RUN_TEST(wrap_drops_every_python_whitespace);

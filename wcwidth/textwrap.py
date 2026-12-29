@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Optional
 from ._width import width as wcwidth_width
 from .hyperlink import HyperlinkParams
 from .linebreak import _break_positions
+from .sgr_state import _SGR_PATTERN
 from .sgr_state import propagate_sgr as _propagate_sgr
 from .escape_sequences import ZERO_WIDTH_PATTERN, iter_sequences
 
@@ -45,6 +46,15 @@ _MANDATORY_BREAKS = frozenset(('\n', '\r', '\r\n', '\x0b', '\x0c', '\x85',
 # '(' '[' '{' precedes a space: UAX #14 then breaks only at spaces.
 _PLAIN_ASCII = re.compile(r'[!-/:-@\[-`{-~](?=[^ ])| (?=[!-/:-@\[-`{-~])|[([{] ')
 _PLAIN_CHUNK = re.compile(r'\S+|\s+')
+
+# Shortest chunk worth the prefix shortcut in _width(). Shorter chunks are
+# measured in full.
+_WIDTH_PREFIX_MIN_LEN = 64
+
+# Extra cells that a prefix may report when it cuts a grapheme cluster. A
+# grapheme is at most 2 cells wide, so a prefix that ends mid-grapheme is
+# within this margin of the true width.
+_GRAPHEME_CUT_MARGIN = 2
 
 
 class SequenceTextWrapper(textwrap.TextWrapper):
@@ -111,20 +121,67 @@ class SequenceTextWrapper(textwrap.TextWrapper):
         """Generate unique hyperlink id as 8-character hex string."""
         return secrets.token_hex(4)
 
-    def _width(self, text: str) -> int:
-        """Measure text width accounting for sequences."""
+    def _width(self, text: str, limit: Optional[int] = None) -> int:
+        """
+        Measure text width accounting for sequences.
+
+        With ``limit``, measure a prefix and return its width when the prefix
+        exceeds the limit. Strict mode measures the whole text, so it can raise
+        for control characters and sequences anywhere.
+        """
+        if (limit is not None and len(text) > _WIDTH_PREFIX_MIN_LEN
+                and self.control_codes != 'strict'):
+            # A prefix of four code points per cell plus a buffer exceeds the
+            # limit for printable text.
+            head = text[:4 * max(limit, 0) + _WIDTH_PREFIX_MIN_LEN]
+            if len(head) < len(text) and head.isprintable():
+                head_width = self._width(head)
+                if head_width > limit + _GRAPHEME_CUT_MARGIN:
+                    return head_width
         return wcwidth_width(text, control_codes=self.control_codes, tabsize=self.tabsize,
                              ambiguous_width=self.ambiguous_width,
                              term_program=self.term_program)
 
     _LINEBREAK_WHITESPACE_TRANS = str.maketrans({'\x85': ' ', '\u2028': ' ', '\u2029': ' '})
 
+    def _expand_styled_tabs(self, text: str) -> str:
+        """
+        Count code points like ``str.expandtabs()``, skipping SGR styling.
+
+        SGR sequences do not advance the tab column. Other sequences keep the
+        code-point count that ``str.expandtabs()`` gives them.
+        """
+        result = []
+        column = 0
+        for segment, is_seq in iter_sequences(text):
+            if is_seq and _SGR_PATTERN.fullmatch(segment):
+                result.append(segment)
+                continue
+            for char in segment:
+                if char == '\t':
+                    spaces = self.tabsize - column % self.tabsize
+                    result.append(' ' * spaces)
+                    column += spaces
+                else:
+                    result.append(char)
+                    column = 0 if char in '\r\n' else column + 1
+        return ''.join(result)
+
     def _munge_whitespace(self, text: str) -> str:
         """Collapse Unicode mandatory breaks when replace_whitespace is set."""
+        if self.expand_tabs and '\t' in text and '\x1b[' in text and self.tabsize > 0:
+            text = self._expand_styled_tabs(text)
         text = super()._munge_whitespace(text)
         if self.replace_whitespace and self.line_break == 'unicode':
             text = text.translate(self._LINEBREAK_WHITESPACE_TRANS)
         return text
+
+    def _fix_sentence_endings(self, chunks: list[str]) -> None:
+        """Apply the sentence spacing rule to visible text, keeping sequences."""
+        for idx in range(1, len(chunks)):
+            if (self._strip_sequences(chunks[idx]) == ' '
+                    and self.sentence_end_re.search(self._strip_sequences(chunks[idx - 1]))):
+                chunks[idx] += ' '
 
     def _strip_sequences(self, text: str) -> str:
         """Strip all terminal sequences from text."""
@@ -141,6 +198,29 @@ class SequenceTextWrapper(textwrap.TextWrapper):
             if is_seq:
                 result.append(segment)
         return ''.join(result)
+
+    @staticmethod
+    def _first_visible(text: str) -> str:
+        """
+        Return the first visible non-whitespace character, skipping sequences.
+
+        A whitespace character is returned when all visible text is whitespace, and an empty string
+        when there is no visible text. This stops at the first visible character instead of reading
+        the whole of a long word.
+        """
+        blank = ''
+        idx = 0
+        while idx < len(text):
+            char = text[idx]
+            if char == '\x1b':
+                match = ZERO_WIDTH_PATTERN.match(text, idx)
+                idx = match.end() if match else idx + 1
+                continue
+            if not char.isspace():
+                return char
+            blank = char
+            idx += 1
+        return blank
 
     def _split_breaks(self, text: str) -> list[str]:
         """Split text at UAX #14 break opportunities, keeping the break character."""
@@ -245,7 +325,15 @@ class SequenceTextWrapper(textwrap.TextWrapper):
         if not stripped_chunks and text:
             return [text]
 
-        # Map the chunks back to the original text with sequences
+        return self._restore_sequences(text, stripped_chunks, char_end)
+
+    def _restore_sequences(self, text: str, stripped_chunks: list[str],
+                           char_end: list[int]) -> list[str]:
+        """
+        Map stripped chunks back to the original text.
+
+        Keep escapes separate from hard line breaks.
+        """
         result: list[str] = []
         stripped_pos = 0
         num_chunks = len(stripped_chunks)
@@ -253,18 +341,31 @@ class SequenceTextWrapper(textwrap.TextWrapper):
         for idx, chunk in enumerate(stripped_chunks):
             chunk_len = len(chunk)
 
-            # Start is where previous character ended (or 0 for first chunk)
+            # Start is where the previous character ended (0 for the first chunk).
             start_orig = 0 if stripped_pos == 0 else char_end[stripped_pos - 1]
 
-            # End is where next character starts. For last chunk, use sentinel
-            # to include any trailing sequences.
+            if self.line_break == 'unicode' and chunk in _MANDATORY_BREAKS:
+                # End at the break character, not the sentinel, so a sequence
+                # after the break stays in its own chunk.
+                end_orig = char_end[stripped_pos + chunk_len - 1]
+                if end_orig - start_orig > chunk_len:
+                    # Escapes sit before the break. Keep them on the prior line
+                    # so the break chunk stays a pure mandatory break.
+                    result.append(self._extract_sequences(text[start_orig:end_orig]))
+                result.append(chunk)
+                if idx == num_chunks - 1 and end_orig < len(text):
+                    result.append(text[end_orig:])
+                stripped_pos += chunk_len
+                continue
+
+            # End is where the next character starts. The last chunk uses the
+            # sentinel to include trailing sequences.
             if idx == num_chunks - 1:
-                end_orig = char_end[-1]  # sentinel includes trailing sequences
+                end_orig = char_end[-1]
             else:
                 end_orig = char_end[stripped_pos + chunk_len - 1]
 
-            # Extract the corresponding portion from the original text
-            # Skip empty chunks (from virtual spaces inserted at OSC boundaries)
+            # Skip empty chunks (from virtual spaces at OSC boundaries).
             if start_orig != end_orig:
                 result.append(text[start_orig:end_orig])
             stripped_pos += chunk_len
@@ -304,8 +405,13 @@ class SequenceTextWrapper(textwrap.TextWrapper):
 
         hyperlink_state: Optional[HyperlinkParams] = None
 
+        # Drop trailing mandatory breaks before reversing. Trailing breaks add a
+        # truncation placeholder when max_lines is set.
+        if self.line_break == 'unicode' and self.max_lines is not None:
+            while chunks and chunks[-1] in _MANDATORY_BREAKS:
+                chunks.pop()
         # Arrange in reverse order so items can be efficiently popped
-        chunks = list(reversed(chunks))
+        chunks.reverse()
 
         while chunks:
             # A mandatory break begins a new line; omit empty lines.
@@ -332,9 +438,7 @@ class SequenceTextWrapper(textwrap.TextWrapper):
 
             # Drop leading whitespace (except at very start)
             # When dropping, transfer any sequences to the next chunk.
-            # Only drop when actual whitespace text is present.
-            stripped = self._strip_sequences(chunks[-1])
-            if self.drop_whitespace and lines and stripped and not stripped.strip():
+            if self.drop_whitespace and lines and self._first_visible(chunks[-1]).isspace():
                 sequences = self._extract_sequences(chunks[-1])
                 del chunks[-1]
                 if sequences and chunks:
@@ -345,7 +449,7 @@ class SequenceTextWrapper(textwrap.TextWrapper):
                 chunk = chunks[-1]
                 if self.line_break == 'unicode' and chunk in _MANDATORY_BREAKS:
                     break
-                chunk_width = self._width(chunk)
+                chunk_width = self._width(chunk, line_width)
 
                 if current_width + chunk_width <= line_width:
                     current_line.append(chunks.pop())
@@ -356,7 +460,7 @@ class SequenceTextWrapper(textwrap.TextWrapper):
             # Handle chunk that's too long for any line
             if (chunks
                     and not (self.line_break == 'unicode' and chunks[-1] in _MANDATORY_BREAKS)
-                    and self._width(chunks[-1]) > line_width):
+                    and self._width(chunks[-1], line_width) > line_width):
                 self._handle_long_word(
                     chunks, current_line, current_width, line_width
                 )
@@ -388,7 +492,7 @@ class SequenceTextWrapper(textwrap.TextWrapper):
                     not chunks or
                     self.drop_whitespace and
                     len(chunks) == 1 and
-                    not self._strip_sequences(chunks[0]).strip()
+                    not self._first_visible(chunks[0]).strip()
                 )
                 if (self.max_lines is None or
                         len(lines) + 1 < self.max_lines or
@@ -399,9 +503,10 @@ class SequenceTextWrapper(textwrap.TextWrapper):
                             and not self._strip_sequences(current_line[-1]).strip()):
                         visible_content = self._strip_sequences(line_content)
                         if visible_content and not visible_content.strip():
-                            # A whitespace-only line is emitted only when a later chunk
-                            # follows it, so chunks is never empty here.
-                            chunks[-1] = self._extract_sequences(line_content) + chunks[-1]
+                            # Drop the whitespace-only line, moving its sequences to the
+                            # text that follows, if any.
+                            if chunks:
+                                chunks[-1] = self._extract_sequences(line_content) + chunks[-1]
                             continue
                         if visible_content and visible_content[-1].isspace():
                             line_content = self._rstrip_visible(line_content)
@@ -662,7 +767,8 @@ def wrap(text: str, width: int = 70, *,
         mode, so ``'strict'`` does not raise for them.
     :param tabsize: Tab stop width for tab expansion.
     :param expand_tabs: If True (default), tab characters are expanded
-        to spaces using ``tabsize``.
+        to spaces using ``tabsize``. Tab positions count code points as in
+        :meth:`str.expandtabs`, excluding SGR color and style sequences.
     :param replace_whitespace: If True (default), each ASCII whitespace character and
         U+0085, U+2028 and U+2029 are replaced with a single space after tab expansion,
         so mandatory breaks collapse. When False, ``\n``, ``\r``, ``\r\n``, ``\u000b``,
