@@ -21,6 +21,7 @@ from .sgr_state import (_SGR_PATTERN,
                         _sgr_state_is_active,
                         _sgr_state_to_sequence)
 from ._constants import _clamp_ambiguous_width
+from .control_codes import ILLEGAL_CTRL, VERTICAL_CTRL
 from .text_sizing import TextSizing, TextSizingParams
 from .escape_sequences import (_SEQUENCE_CLASSIFY,
                                _HORIZONTAL_CURSOR_MOVEMENT,
@@ -271,6 +272,11 @@ def _clip_simple(
 
     while idx < len(text):
         char = text[idx]
+
+        if strict and char in ILLEGAL_CTRL:
+            raise ValueError(f"Illegal control character {ord(char):#x} at position {idx}")
+        if strict and char in VERTICAL_CTRL:
+            raise ValueError(f"Vertical movement character {ord(char):#x} at position {idx}")
 
         # Early exit: past visible region.
         if col >= end and char not in '\r\x08\t\x1b':
@@ -597,6 +603,11 @@ def _clip_painter(
 
     while idx < len(text):
         char = text[idx]
+
+        if strict and char in ILLEGAL_CTRL:
+            raise ValueError(f"Illegal control character {ord(char):#x} at position {idx}")
+        if strict and char in VERTICAL_CTRL:
+            raise ValueError(f"Vertical movement character {ord(char):#x} at position {idx}")
 
         # Early exit: past visible region.
         if col >= end and char not in '\r\x08\t\x1b':
