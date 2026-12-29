@@ -654,6 +654,9 @@ def _clip_painter(
                     col += r.inner_width
                     idx = r.close_end
                 else:
+                    # Start the clipped link text at the clip start when the link
+                    # began before the window.
+                    col = max(col, start)
                     _queue(col, r.open_seq)
                     _write_cells(r.clipped_inner, r.clipped_width, col,
                                  is_hyperlink=True)
