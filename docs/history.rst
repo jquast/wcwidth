@@ -12,6 +12,8 @@ History
   * **Improved** performance of `wrap()`_ on long words, `PR #350`_.
   * **Bugfix** `wrap()`_ no longer crashes on trailing whitespace split by a style
     sequence, `PR #351`_.
+  * **Bugfix** `wrap()`_ keeps SGR colors from shifting tab stops when ``expand_tabs``
+    is set, in Python and libwcwidth, `PR #355`_.
 
 0.9.6 *2026-12-03*
   * **Bugfix** `wrap()`_ no longer leaves whitespace before a trailing style sequence when
@@ -397,6 +399,7 @@ https://www.cl.cam.ac.uk/~mgk25/ucs/wcwidth.c::
 .. _`PR #344`: https://github.com/jquast/wcwidth/pull/344
 .. _`PR #350`: https://github.com/jquast/wcwidth/pull/350
 .. _`PR #351`: https://github.com/jquast/wcwidth/pull/351
+.. _`PR #355`: https://github.com/jquast/wcwidth/pull/355
 .. _`Issue #101`: https://github.com/jquast/wcwidth/issues/101
 .. _`Issue #155`: https://github.com/jquast/wcwidth/issues/155
 .. _`Issue #211`: https://github.com/jquast/wcwidth/issues/211

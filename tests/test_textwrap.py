@@ -489,6 +489,35 @@ def test_wrap_tabsize_wide_chars(text, w, tabsize, expected):
     assert wrap(text, w, tabsize=tabsize) == expected
 
 
+@pytest.mark.parametrize('line_break', ['ascii', 'unicode'])
+def test_wrap_tabs_after_sgr(line_break):
+    """Coloring a column does not shift its tab stop."""
+    label = f'{SGR_RED}abc{SGR_RESET}'
+    assert wrap(f'{label}\tX', width=5, tabsize=4, line_break=line_break) == [f'{label} X']
+
+
+def test_wrap_tabs_between_sequences():
+    """The tab column holds across style changes and resets at a newline."""
+    text = f'a{SGR_RED}b\tc{SGR_RESET}\td\n{SGR_RED}e{SGR_RESET}\tf'
+    assert wrap(text, width=9, tabsize=4, replace_whitespace=False) == [
+        f'a{SGR_RED}b  c{SGR_RESET}   d', f'{SGR_RED}e{SGR_RESET}   f']
+
+
+@pytest.mark.parametrize('label', ['\u4e2d', 'e\u0301', SMILEY_VS16, FAMILY_ZWJ])
+def test_wrap_styled_tabs_match_plain_text(label):
+    """Styled tabs expand the same as the plain-text tab expansion."""
+    plain = f'{label}\t\tX'
+    styled = f'{SGR_RED}{label}{SGR_RESET}\t\tX'
+    assert wrap(styled, 40, tabsize=4) == [
+        plain.expandtabs(4).replace(label, f'{SGR_RED}{label}{SGR_RESET}')]
+
+
+def test_wrap_tab_after_hyperlink_counts_bytes():
+    """A hyperlink before a tab counts its bytes for the tab column."""
+    text = f'{SGR_RED}a{SGR_RESET}{OSC_HYPERLINK}\tX'
+    assert wrap(text, 40, tabsize=4) == [f'{SGR_RED}a{SGR_RESET}{OSC_HYPERLINK}    X']
+
+
 OSC_START_ST = '\x1b]8;;http://example.com\x1b\\'
 OSC_END_ST = '\x1b]8;;\x1b\\'
 OSC_START_BEL = '\x1b]8;;http://example.com\x07'

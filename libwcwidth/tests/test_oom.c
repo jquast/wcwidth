@@ -408,7 +408,7 @@ sc_wrap_uax14(void)
     char *out = NULL;
     size_t len = 0;
     const char *text = "ab \xe2\x80\xa8"
-                       " cd \x1b[31mef\r\x1b[0m\ngh";
+                       " cd\x1b[31mef\r\x1b[0m\ngh\ta";
 
     opts.width = 4;
     opts.replace_whitespace = false;
@@ -419,6 +419,18 @@ sc_wrap_uax14(void)
     len = 0;
     wcwidth_wrap_u8("\x1bZ", 2, &opts, &out, &len);
     free(out);
+
+    /* A long prefix fills the first sbuf, so the SGR append after it grows the
+     * buffer and its failure path is reachable in the sweep. */
+    {
+        static const char long_text[] =
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "\x1b[31mef\r\x1b[0m\ngh\ta";
+        out = NULL;
+        len = 0;
+        wcwidth_wrap_u8(long_text, sizeof(long_text) - 1, &opts, &out, &len);
+        free(out);
+    }
 }
 
 TEST(wrap_lines_offsets_baseline)
