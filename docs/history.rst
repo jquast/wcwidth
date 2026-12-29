@@ -17,6 +17,8 @@ History
     OSC 8 hyperlink, `PR #354`_.
   * **Bugfix** `wrap()`_ keeps SGR colors from shifting tab stops when ``expand_tabs``
     is set, in Python and libwcwidth, `PR #355`_.
+  * **Bugfix** `clip()`_ with ``control_codes='strict'`` raises on bare illegal and
+    vertical control characters, `PR #358`_.
 
 0.9.6 *2026-12-03*
   * **Bugfix** `wrap()`_ no longer leaves whitespace before a trailing style sequence when
@@ -405,6 +407,7 @@ https://www.cl.cam.ac.uk/~mgk25/ucs/wcwidth.c::
 .. _`PR #353`: https://github.com/jquast/wcwidth/pull/353
 .. _`PR #354`: https://github.com/jquast/wcwidth/pull/354
 .. _`PR #355`: https://github.com/jquast/wcwidth/pull/355
+.. _`PR #358`: https://github.com/jquast/wcwidth/pull/358
 .. _`Issue #101`: https://github.com/jquast/wcwidth/issues/101
 .. _`Issue #155`: https://github.com/jquast/wcwidth/issues/155
 .. _`Issue #211`: https://github.com/jquast/wcwidth/issues/211
