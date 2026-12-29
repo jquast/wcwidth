@@ -71,6 +71,29 @@ class _HyperlinkResult(NamedTuple):
     hl_col_end: int = 0
 
 
+def _strict_check_span(text: str, start: int, stop: int) -> None:
+    """Raise on bare illegal/vertical controls in text[start:stop] (strict mode)."""
+    for pos in range(start, stop):
+        char = text[pos]
+        if char in ILLEGAL_CTRL:
+            raise ValueError(f"Illegal control character {ord(char):#x} at position {pos}")
+        if char in VERTICAL_CTRL:
+            raise ValueError(f"Vertical movement character {ord(char):#x} at position {pos}")
+
+
+def _strict_check_remainder(text: str, start: int) -> None:
+    """Strict-check the plain text from *start* to the end, skipping sequences."""
+    idx = start
+    while idx < len(text):
+        next_esc = text.find('\x1b', idx)
+        if next_esc == -1:
+            _strict_check_span(text, idx, len(text))
+            return
+        _strict_check_span(text, idx, next_esc)
+        match = _SEQUENCE_CLASSIFY.match(text, next_esc)
+        idx = match.end() if match else next_esc + 1
+
+
 def _apply_sgr_wrap(result: str, captured_style: Optional[_SGRState],
                     end_style: Optional[_SGRState] = None) -> str:
     """
@@ -281,12 +304,16 @@ def _clip_simple(
         # Early exit: past visible region.
         if col >= end and char not in '\r\x08\t\x1b':
             if captured_style is not None:
+                if strict:
+                    _strict_check_remainder(text, idx)
                 break
             # propagate_sgr is always False here: with propagate_sgr=True,
             # captured_style is set on the first visible emission in the
             # clip window and we would have broken above.  The skip-ahead
             # optimization is only needed (and safe) when SGR tracking is off.
             next_esc = text.find('\x1b', idx + 1)
+            if strict:
+                _strict_check_span(text, idx, next_esc if next_esc != -1 else len(text))
             if next_esc == -1:
                 break
             idx = next_esc
@@ -621,8 +648,12 @@ def _clip_painter(
                     next_movement = -1 if found is None else found.end()
             if next_movement < 0:
                 if captured_style is not None:
+                    if strict:
+                        _strict_check_remainder(text, idx)
                     break
                 next_esc = text.find('\x1b', idx + 1)
+                if strict:
+                    _strict_check_span(text, idx, next_esc if next_esc != -1 else len(text))
                 if next_esc == -1:
                     break
                 idx = next_esc
