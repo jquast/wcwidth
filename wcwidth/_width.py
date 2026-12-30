@@ -94,7 +94,7 @@ def width(
           Hyperlink, and many other kinds of output sequences are parsed for displayed measurements.
         - ``'strict'``: Like parse, but raises :exc:`ValueError` on control characters with
           indeterminate results of the screen or cursor, like clear or vertical movement. Generally,
-          these should be handled with a virtual terminal emulator (like 'pyte').
+          a virtual terminal emulator (like 'pyte') handles these.
         - ``'ignore'``: All C0 and C1 control characters and escape sequences are measured as
           width 0. This is the fastest measurement for text already filtered or known not to contain
           any kinds of control codes or sequences. TAB ``\t`` is zero-width; to ensure

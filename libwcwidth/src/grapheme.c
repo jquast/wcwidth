@@ -169,8 +169,8 @@ wcwidth_grapheme_iter_new_u32(const uint32_t *codepoints, size_t n)
         return NULL;
     }
 
-    /* A codepoint index is its own offset, so no offsets table; 'cp' belongs
-     * to the caller. */
+    /* A codepoint index is its own offset, so there is no offsets table. 'cp'
+     * belongs to the caller. */
     iter->text = NULL;
     iter->text_len = 0;
     iter->cp = (uint32_t *) codepoints;
@@ -203,8 +203,8 @@ wcwidth_grapheme_iter_free(wcwidth_grapheme_iter_t *iter)
 }
 
 /*
- * Next cluster as the codepoint index range [*out_start*, *out_end*), false
- * when exhausted.  The UTF-8 form maps the result back through cp_offsets.
+ * Next cluster as the codepoint index range [*out_start*, *out_end*). Returns
+ * false when exhausted. The UTF-8 form maps the result back through cp_offsets.
  */
 static bool
 grapheme_next_indices(wcwidth_grapheme_iter_t *iter, size_t *out_start, size_t *out_end)
@@ -306,8 +306,8 @@ cluster_start_index(const uint32_t *cp, size_t cp_count, size_t cp_pos)
             uint32_t prev_cp_val = cp[cp_pos - 1];
 
             /* GB9b: a PREPEND belongs to this cluster, so the start is the
-             * PREPEND's own cluster start.  GB4: DELETE is a control and
-             * starts its own cluster. */
+             * PREPEND's own cluster start.  GB4: DELETE is a control character
+             * and starts its own cluster. */
             if (prev_cp_val >= 0x80 && gcb_of(prev_cp_val) == GCB_PREPEND && target_cp != 0x7F) {
                 return cluster_start_index(cp, cp_count, cp_pos - 1);
             }
@@ -330,15 +330,15 @@ cluster_start_index(const uint32_t *cp, size_t cp_count, size_t cp_pos)
             break;
         }
         if (cp_pos - safe_start >= MAX_GRAPHEME_SCAN) {
-            /* Bound exceeded without a certain start: fall back to the full scan
-             * rather than verifying forward from a truncated one. */
+            /* Bound exceeded without a certain start. Fall back to the full scan
+             * from the start of the string. */
             safe_start = 0;
             break;
         }
         safe_start--;
     }
 
-    /* Verify forward to find the actual cluster boundary */
+    /* Scan forward to find the actual cluster boundary */
     cluster_start = safe_start;
     state = WCWIDTH_GRAPHEME_DFA_START;
 
@@ -356,8 +356,9 @@ cluster_start_index(const uint32_t *cp, size_t cp_count, size_t cp_pos)
 }
 
 /*
- * Codepoint index one past the end of the cluster containing *cp_pos*.  Needs
- * the cluster's own start, because GB12/13 pairing counts from there.
+ * Codepoint index one past the end of the cluster containing *cp_pos*.  The
+ * function needs the cluster's own start, because the GB12/13 pairing counts
+ * from there.
  */
 static size_t
 cluster_end_index(const uint32_t *cp, size_t cp_count, size_t cp_pos)

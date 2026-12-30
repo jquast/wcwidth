@@ -3,7 +3,7 @@
 A terminal browser, similar to less(1) for testing printable width of unicode.
 
 This displays the full range of unicode points for 1 or 2-character wide
-ideograms, with pipes ('|') that should always align for any terminal that
+ideograms, with pipes ('|') that always align for any terminal that
 supports utf-8.
 
 Interactive Keys:

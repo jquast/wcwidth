@@ -1,7 +1,7 @@
 """
 Grapheme cluster segmentation following Unicode Standard Annex #29.
 
-This module provides pure-Python implementation of the grapheme cluster boundary algorithm as
+This module provides a pure-Python implementation of the grapheme cluster boundary algorithm as
 defined in UAX #29: Unicode Text Segmentation.
 
 https://www.unicode.org/reports/tr29/
@@ -37,8 +37,9 @@ if TYPE_CHECKING:  # pragma: no cover
     # std imports
     from collections.abc import Iterator
 
-# Maximum backward scan distance before falling back to scanning to the start.
-# Covers all known Unicode grapheme clusters with margin; longer sequences are pathological.
+# Maximum distance to scan backward. After this distance the code scans from the
+# start of the string.
+# Real Unicode grapheme clusters are shorter than this distance.
 MAX_GRAPHEME_SCAN = 16
 
 
@@ -77,9 +78,9 @@ def _grapheme_class(ucs: int) -> int:
     ]
 
 
-# A cache hit is about twice as fast as the paged lookup.  The main iterator uses
-# the automaton class table directly; this cache serves boundary_before and reverse
-# scans, which revisit codepoints.
+# A cache hit is about twice as fast as the paged lookup. The main iterator uses
+# the automaton class table directly. This cache serves boundary_before and the
+# reverse scans, which visit the same codepoints again.
 @lru_cache(maxsize=1024)
 def _grapheme_cluster_break(ucs: int) -> GCB:
     """Return the Grapheme_Cluster_Break property for a codepoint."""
@@ -94,9 +95,9 @@ def _iter_graphemes_python(
     r"""
     Iterate over grapheme clusters by UAX #29 extended grapheme cluster rules.
 
-    Grapheme clusters are "user-perceived characters" - what a user would
-    consider a single character, which may consist of multiple Unicode
-    codepoints (e.g., a base character with combining marks, emoji sequences).
+    Grapheme clusters are "user-perceived characters". A user sees one cluster as a
+    single character. A cluster can consist of multiple Unicode codepoints (for
+    example, a base character with combining marks, or emoji sequences).
 
     :param unistr: The Unicode string to segment.
     :param start: Starting index (default 0).

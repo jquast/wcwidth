@@ -1010,7 +1010,7 @@ def fetch_table_wide_data() -> UnicodeTableRenderCtx:
     # Also subtract Hangul Jamo Vowels and Hangul Trailing Consonants
     table[version].values = table[version].values.difference(HANGUL_JAMO_ZEROWIDTH)
 
-    # Subtract Default_Ignorable_Code_Point characters (they should be zero-width).
+    # Subtract Default_Ignorable_Code_Point characters (they are zero-width).
     # Exception: U+115F HANGUL CHOSEONG FILLER remains wide for jamo composition.
     # See https://github.com/jquast/wcwidth/issues/118
     default_ignorable = set(parse_derived_core_property(
@@ -1064,7 +1064,7 @@ def fetch_table_zero_data() -> UnicodeTableRenderCtx:
         property_name='Default_Ignorable_Code_Point'))
 
     # Remove U+115F HANGUL CHOSEONG FILLER from zero-width table.
-    # Although it has Default_Ignorable_Code_Point property, it should remain
+    # Although it has Default_Ignorable_Code_Point property, it must remain
     # width 2 because it combines with other Hangul Jamo to form width-2
     # syllable blocks.
     table[version].values.discard(0x115F)
@@ -1086,7 +1086,7 @@ def fetch_table_zero_data() -> UnicodeTableRenderCtx:
 
     # Remove Prepended_Concatenation_Mark characters from zero-width.
     # Per Unicode Standard Annex #44, these format characters (General_Category=Cf) have
-    # mandatory visible display and should NOT be treated as invisible.
+    # mandatory visible display and must not be treated as invisible.
     # See https://github.com/jquast/wcwidth/issues/119
     table[version].values = table[version].values.difference(
         parse_derived_core_property(
@@ -1107,7 +1107,7 @@ def fetch_table_category_mc_data() -> UnicodeTableRenderCtx:
     Fetch Spacing Combining Mark (Mc) character table for the latest Unicode version.
 
     Characters with General_Category=Mc are combining marks that typically occupy a cell width when
-    following a base character, but should be zero-width when standalone. This table is used for
+    following a base character, but are zero-width when standalone. This table is used for
     context-aware width measurement.
     """
     table: dict[UnicodeVersion, TableDef] = {}
@@ -1169,8 +1169,8 @@ def fetch_table_ambiguous_data() -> UnicodeTableRenderCtx:
     table[version] = parse_category_ambiguous(
         fname=UnicodeDataFile.EastAsianWidth(version)
     )
-    # Subtract zero-width characters (they should remain zero-width
-    # regardless of ambiguous_width setting)
+    # Subtract zero-width characters (they must remain zero-width
+    # regardless of the ambiguous_width setting)
     table[version].values = table[version].values.difference(
         parse_category(
             fname=UnicodeDataFile.DerivedGeneralCategory(version),
@@ -1784,9 +1784,9 @@ class UnicodeDataFile:
     Methods like 'DerivedAge' return a local filename, but have the side-effect of fetching those
     files from unicode.org first, if not existing or out-of-date.
 
-    Because file modification times are used, for local files of TestEmojiZWJSequences and
-    TestEmojiVariationSequences, these files should be forcefully re-fetched CLI argument '--no-
-    check-last-modified'.
+    Because file modification times are used, you must re-fetch the local files
+    TestEmojiZWJSequences and TestEmojiVariationSequences with the CLI argument
+    '--no-check-last-modified'.
     """
 
     URL_UNICODE_DATA = 'https://www.unicode.org/Public/{version}/ucd/UnicodeData.txt'

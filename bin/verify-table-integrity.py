@@ -9,10 +9,9 @@ below.
 This is a small script to make an inquiry into the version history of unicode data tables, and to
 validate conflicts in the tables as they are published:
 
-- check for individual code point definitions change in in subsequent releases,
-  these should be considered before attempting to reduce the size of our versioned
-  tables without a careful incremental change description.  Each "violation" is
-  logged as INFO.
+- check for individual code point definition changes in subsequent releases.
+  You must consider these before you reduce the size of our versioned tables.
+  Each "violation" is logged as INFO.
 - check that a codepoint in the 'zero' table is not present in the 'wide' table
   and vice versa. This is logged as ERROR and causes program to exit 1.
 
