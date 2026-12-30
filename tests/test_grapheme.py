@@ -148,6 +148,15 @@ def test_iter_graphemes_above_class_table_max(ucs):
     assert list(iter_graphemes(text)) == ['a', chr(ucs), 'b']
 
 
+@pytest.mark.skipif(NARROW_ONLY, reason="requires wide Unicode")
+@pytest.mark.parametrize("ucs", [0xE1000, 0xF0000, 0x100000])
+def test_grapheme_backward_scan_above_class_table_max(ucs):
+    """The backward scan treats a codepoint above the class table maximum as its own cluster."""
+    text = 'a' + chr(ucs) + 'b'
+    assert grapheme_boundary_before(text, 2) == 1
+    assert list(iter_graphemes_reverse(text)) == ['b', chr(ucs), 'a']
+
+
 @pytest.mark.parametrize(("input_str", "start", "end", "expected"), [
     ('abcdef', 2, None, ['c', 'd', 'e', 'f']),
     ('abcdef', 0, 4, ['a', 'b', 'c', 'd']),
