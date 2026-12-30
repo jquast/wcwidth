@@ -140,6 +140,14 @@ def test_grapheme_cluster_break_classification(ucs, expected):
     assert _grapheme_cluster_break(ucs) is expected
 
 
+@pytest.mark.skipif(NARROW_ONLY, reason="requires wide Unicode")
+@pytest.mark.parametrize("ucs", [0xE1000, 0xF0000, 0x100000])
+def test_iter_graphemes_above_class_table_max(ucs):
+    """Codepoints above the grapheme class table maximum are their own clusters."""
+    text = 'a' + chr(ucs) + 'b'
+    assert list(iter_graphemes(text)) == ['a', chr(ucs), 'b']
+
+
 @pytest.mark.parametrize(("input_str", "start", "end", "expected"), [
     ('abcdef', 2, None, ['c', 'd', 'e', 'f']),
     ('abcdef', 0, 4, ['a', 'b', 'c', 'd']),

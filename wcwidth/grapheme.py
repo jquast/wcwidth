@@ -149,7 +149,7 @@ def _iter_graphemes_python(
         ucs = ord(unistr[idx])
         if ucs < 0x80:
             cls = ascii_classes[ucs]
-        elif ucs < class_min or ucs > class_max:
+        elif ucs > class_max:
             cls = 0
         else:
             offset = ucs - class_min
