@@ -190,6 +190,9 @@ def test_propagate_sgr_colon_format_color_is_restored():
     ('0;38;2;1:2:3', ''),
     ('0;38;5;196:197', ''),
     ('0;38;3:1:2:3', ''),
+    ('38;5:196;1', '\x1b[1;38;5;196m'),
+    ('38;5:196;48;5:21', '\x1b[38;5;196;48;5;21m'),
+    ('38;2:255:0:0;0', ''),
 ])
 def test_sgr_color_parameters(params, expected):
     """Apply resets, colon colors, and xterm hybrids in stream order."""

@@ -22,6 +22,7 @@ from .sgr_state import (_SGR_PATTERN,
                         _sgr_state_to_sequence)
 from ._constants import _clamp_ambiguous_width
 from .text_sizing import TextSizing, TextSizingParams
+from .control_codes import ILLEGAL_CTRL, VERTICAL_CTRL
 from .escape_sequences import (_SEQUENCE_CLASSIFY,
                                _HORIZONTAL_CURSOR_MOVEMENT,
                                INDETERMINATE_EFFECT_SEQUENCE)
@@ -68,6 +69,29 @@ class _HyperlinkResult(NamedTuple):
     close_seq: str = ''
     clipped_width: int = 0
     hl_col_end: int = 0
+
+
+def _strict_check_span(text: str, start: int, stop: int) -> None:
+    """Raise for a bare illegal or vertical control character in text[start:stop]."""
+    for pos in range(start, stop):
+        char = text[pos]
+        if char in ILLEGAL_CTRL:
+            raise ValueError(f"Illegal control character {ord(char):#x} at position {pos}")
+        if char in VERTICAL_CTRL:
+            raise ValueError(f"Vertical movement character {ord(char):#x} at position {pos}")
+
+
+def _strict_check_remainder(text: str, start: int) -> None:
+    """Strict-check the plain text from start to the end, skipping sequences."""
+    idx = start
+    while idx < len(text):
+        next_esc = text.find('\x1b', idx)
+        if next_esc == -1:
+            _strict_check_span(text, idx, len(text))
+            return
+        _strict_check_span(text, idx, next_esc)
+        match = _SEQUENCE_CLASSIFY.match(text, next_esc)
+        idx = match.end() if match else next_esc + 1
 
 
 def _apply_sgr_wrap(result: str, captured_style: Optional[_SGRState],
@@ -272,15 +296,24 @@ def _clip_simple(
     while idx < len(text):
         char = text[idx]
 
+        if strict and char in ILLEGAL_CTRL:
+            raise ValueError(f"Illegal control character {ord(char):#x} at position {idx}")
+        if strict and char in VERTICAL_CTRL:
+            raise ValueError(f"Vertical movement character {ord(char):#x} at position {idx}")
+
         # Early exit: past visible region.
         if col >= end and char not in '\r\x08\t\x1b':
             if captured_style is not None:
+                if strict:
+                    _strict_check_remainder(text, idx)
                 break
             # propagate_sgr is always False here: with propagate_sgr=True,
             # captured_style is set on the first visible emission in the
             # clip window and we would have broken above.  The skip-ahead
             # optimization is only needed (and safe) when SGR tracking is off.
             next_esc = text.find('\x1b', idx + 1)
+            if strict:
+                _strict_check_span(text, idx, next_esc if next_esc != -1 else len(text))
             if next_esc == -1:
                 break
             idx = next_esc
@@ -598,6 +631,11 @@ def _clip_painter(
     while idx < len(text):
         char = text[idx]
 
+        if strict and char in ILLEGAL_CTRL:
+            raise ValueError(f"Illegal control character {ord(char):#x} at position {idx}")
+        if strict and char in VERTICAL_CTRL:
+            raise ValueError(f"Vertical movement character {ord(char):#x} at position {idx}")
+
         # Early exit: past visible region.
         if col >= end and char not in '\r\x08\t\x1b':
             # Movement right-of the window can still rewinds back into it.
@@ -610,8 +648,12 @@ def _clip_painter(
                     next_movement = -1 if found is None else found.end()
             if next_movement < 0:
                 if captured_style is not None:
+                    if strict:
+                        _strict_check_remainder(text, idx)
                     break
                 next_esc = text.find('\x1b', idx + 1)
+                if strict:
+                    _strict_check_span(text, idx, next_esc if next_esc != -1 else len(text))
                 if next_esc == -1:
                     break
                 idx = next_esc
@@ -654,6 +696,9 @@ def _clip_painter(
                     col += r.inner_width
                     idx = r.close_end
                 else:
+                    # Start the clipped link text at the clip start when the link
+                    # began before the window.
+                    col = max(col, start)
                     _queue(col, r.open_seq)
                     _write_cells(r.clipped_inner, r.clipped_width, col,
                                  is_hyperlink=True)
@@ -834,8 +879,10 @@ def clip(
           preserved as zero-width.
         - ``'strict'``: Like ``parse``, but raises :exc:`ValueError` on
           sequences with indeterminate effects (cursor home, clear screen,
-          reset, vertical movement, etc.) matching :func:`width` behavior.
-          Also raises on out-of-bounds horizontal cursor movement.
+          reset, vertical movement, etc.), on bare illegal or vertical control
+          characters, and on out-of-bounds horizontal cursor movement, matching
+          :func:`width` behavior.  ``ValueError`` raises even when these
+          sequences occur outside of the clip window.
         - ``'ignore'``: All control characters are treated as zero-width.
           Cursor movement is not tracked (fastest path).
 

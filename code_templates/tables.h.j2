@@ -72,17 +72,14 @@ wcwidth_linebreak_class_get(uint32_t ucs)
 {
     if (ucs > {{ linebreak.class_table.c_name }}_MAX)
         return WCWIDTH_LB_XX;
-    return wcwidth_class_paged8_get8(
-        ucs, {{ linebreak.class_table.c_name }}_MIN, {{ linebreak.class_table.c_name }}_MAX,
-        {{ linebreak.class_table.c_name }}_SHIFT, {{ linebreak.class_table.c_name }}_INDEX,
-        {{ linebreak.class_table.c_name }}_PAGES);
+    return wcwidth_class_paged8_get8(ucs, {{ linebreak.class_table.c_name }}_MIN, {{ linebreak.class_table.c_name }}_MAX,
+                                     {{ linebreak.class_table.c_name }}_SHIFT, {{ linebreak.class_table.c_name }}_INDEX,
+                                     {{ linebreak.class_table.c_name }}_PAGES);
 }
 
 {% for name, length in linebreak.auxiliary %}extern const wcwidth_interval_t WCWIDTH_LINEBREAK_{{ name }}[];
 #define WCWIDTH_LINEBREAK_{{ name }}_LEN {{ length }}
-{% endfor %}
-{% endif %}
-
+{% endfor %}{% endif %}
 #ifdef __cplusplus
 }
 #endif
