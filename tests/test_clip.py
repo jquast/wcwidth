@@ -622,6 +622,12 @@ def test_clip_strict_bare_control_before_cursor_movement_raises():
         clip('helloX\x01\x1b[2C', 0, 5, control_codes='strict', overtyping=True)
 
 
+def test_clip_strict_vertical_in_window_painter_raises():
+    """Strict mode raises on a vertical character inside the window in the painter."""
+    with pytest.raises(ValueError, match='Vertical movement character'):
+        clip('hello\nworld', 0, 10, control_codes='strict', overtyping=True)
+
+
 @pytest.mark.parametrize('seq,cap_name', INDETERMINATE_SEQUENCES)
 def test_clip_parse_indeterminate_preserved(seq, cap_name):
     """Clip() parse mode preserves indeterminate sequences as zero-width."""
