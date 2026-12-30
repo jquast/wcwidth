@@ -12,13 +12,13 @@ History
   * **Improved** performance of `wrap()`_ on long words, `PR #350`_.
   * **Bugfix** `wrap()`_ no longer crashes on trailing whitespace split by a style
     sequence, `PR #351`_.
+  * **Bugfix** `wrap()`_ keeps SGR colors from shifting tab stops when ``expand_tabs``
+    is set, in Python and libwcwidth, `PR #355`_.
   * **Bugfix** SGR hybrid colon colors merge without an IndexError, `PR #353`_.
   * **Bugfix** `clip()`_ no longer adds extra padding when the clip starts inside an
     OSC 8 hyperlink, `PR #354`_.
-  * **Bugfix** `wrap()`_ keeps SGR colors from shifting tab stops when ``expand_tabs``
-    is set, in Python and libwcwidth, `PR #355`_.
   * **Bugfix** `clip()`_ with ``control_codes='strict'`` raises on bare illegal and
-    vertical control characters, `PR #358`_.
+    vertical control characters, matching `width()`_, `PR #358`_.
 
 0.9.6 *2026-12-03*
   * **Bugfix** `wrap()`_ no longer leaves whitespace before a trailing style sequence when

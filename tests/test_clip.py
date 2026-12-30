@@ -361,7 +361,7 @@ CLIP_HYPERLINK_PAINTER_CASES = [
     # Hyperlink overlapping clip window -- clipped
     (f'\x1b[2D{OSC_START_BEL}abcdef{OSC_END_BEL}', 'parse', 0, 3,
      f'{OSC_START_BEL}abc{OSC_END_BEL}'),
-    # Clipping the start of a link must not add space before the next column.
+    # Hyperlink followed by cursor advance is translated to space
     (f'{OSC_START_BEL}link{OSC_END_BEL}\x1b[2Cok', 'parse', 1, 8,
      f'{OSC_START_BEL}ink{OSC_END_BEL}  ok'),
     (f'{OSC_START_BEL}中文{OSC_END_BEL}\x1b[2Cok', 'parse', 1, 8,

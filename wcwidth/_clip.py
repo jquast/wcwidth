@@ -881,8 +881,8 @@ def clip(
           sequences with indeterminate effects (cursor home, clear screen,
           reset, vertical movement, etc.), on bare illegal or vertical control
           characters, and on out-of-bounds horizontal cursor movement, matching
-          :func:`width` behavior.  It validates the whole input, including text
-          past the clip window.
+          :func:`width` behavior.  ``ValueError`` raises even when these
+          sequences occur outside of the clip window.
         - ``'ignore'``: All control characters are treated as zero-width.
           Cursor movement is not tracked (fastest path).
 
