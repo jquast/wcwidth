@@ -400,7 +400,7 @@ https://www.cl.cam.ac.uk/~mgk25/ucs/wcwidth.c::
 .. _`PR #329`: https://github.com/jquast/wcwidth/pull/329
 .. _`PR #335`: https://github.com/jquast/wcwidth/pull/335
 .. _`PR #336`: https://github.com/jquast/wcwidth/pull/336
-.. _`PR #338`: https://github.com/jquast/wcwidth/pull/337
+.. _`PR #338`: https://github.com/jquast/wcwidth/pull/338
 .. _`PR #356`: https://github.com/jquast/wcwidth/pull/356
 .. _`PR #359`: https://github.com/jquast/wcwidth/pull/359
 .. _`PR #360`: https://github.com/jquast/wcwidth/pull/360
