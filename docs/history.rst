@@ -2,7 +2,7 @@
 History
 =======
 
-0.9.7 *unreleased*
+0.9.7 *2026-12-30*
   * **Bugfix** `wrap()`_ no longer emits a truncation placeholder for trailing mandatory line
     breaks when ``max_lines`` is set, in Python and libwcwidth, `PR #359`_.
   * **Bugfix** `wrap()`_ keeps hard line breaks after terminal escape sequences when
