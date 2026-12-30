@@ -19,8 +19,8 @@ History
     OSC 8 hyperlink, `PR #360`_.
   * **Bugfix** `clip()`_ with ``control_codes='strict'`` raises on bare illegal and
     vertical control characters, matching `width()`_, `PR #360`_.
-  * **Improved** performance of grapheme cluster segmentation by use of a deterministic finite
-    automaton (DFA) generated from Unicode data, `PR #356`_.
+  * **Improved** performance of grapheme cluster segmentation by ~10% using deterministic finite
+    automaton (DFA) tables generated from Unicode data, `PR #356`_.
 
 0.9.6 *2026-12-03*
   * **Bugfix** `wrap()`_ no longer leaves whitespace before a trailing style sequence when
