@@ -224,6 +224,7 @@ def width(
     col_before_cluster = 0
     max_extent_before_cluster = 0
     cluster_width = 0
+    # Bind the globals to locals, a CPython performance hack
     vs16_nw_table = VS16_NARROW_TO_WIDE['9.0.0']
     vs15_wn_table = VS15_WIDE_TO_NARROW['9.0.0']
     _bisearch = bisearch
@@ -411,8 +412,8 @@ def width(
         # VS15 (U+FE0E): text variation selector, requests narrow presentation.
         if ucs == 0xFE0E and last_measured_idx >= 0:
             base_ucs = last_measured_ucs
-            vs15_narrow = bisearch(base_ucs, vs15_wn_table)
-            if _vs15_wider and bisearch(base_ucs, _vs15_wider):
+            vs15_narrow = _bisearch(base_ucs, vs15_wn_table)
+            if _vs15_wider and _bisearch(base_ucs, _vs15_wider):
                 vs15_narrow = False
             if vs15_narrow and last_measured_w == 2:
                 current_col -= 1
@@ -437,13 +438,13 @@ def width(
         # 8. Normal character: measure with wcwidth
         w = _wcwidth(char)
         # Apply single-codepoint terminal overrides (pre-merged tuples)
-        if w == 2 and _narrower and bisearch(ucs, _narrower):
+        if w == 2 and _narrower and _bisearch(ucs, _narrower):
             w = 1
-        elif w == 2 and _zeroer and bisearch(ucs, _zeroer):
+        elif w == 2 and _zeroer and _bisearch(ucs, _zeroer):
             w = 0
-        if w == 1 and _narrow_wider and bisearch(ucs, _narrow_wider):
+        if w == 1 and _narrow_wider and _bisearch(ucs, _narrow_wider):
             w = 2
-        elif w == 1 and _narrow_zeroer and bisearch(ucs, _narrow_zeroer):
+        elif w == 1 and _narrow_zeroer and _bisearch(ucs, _narrow_zeroer):
             w = 0
         if w > 0:
             # virama+consonant extends current cluster; otherwise start new

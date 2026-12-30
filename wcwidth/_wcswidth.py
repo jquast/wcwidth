@@ -36,8 +36,11 @@ def _scan_zwj_cluster_end(text: str, start: int, end: int) -> int:
     more ZWJ joins are found.
     """
     idx = start + 1
+    # Bind the globals to locals, a CPython performance hack
+    _bisearch = bisearch
+    extend_table = GRAPHEME_EXTEND
     # Skip Extend characters (Fitzpatrick modifiers, etc.) before first ZWJ
-    while idx < end and bisearch(ord(text[idx]), GRAPHEME_EXTEND):
+    while idx < end and _bisearch(ord(text[idx]), extend_table):
         idx += 1
     # Follow ZWJ chains
     while idx < end:
@@ -51,7 +54,7 @@ def _scan_zwj_cluster_end(text: str, start: int, end: int) -> int:
         if idx < end and ord(text[idx]) in _EMOJI_ZWJ_SET:
             idx += 1
             # Skip trailing Extend (VS16, etc.) after ExtPict before next ZWJ
-            while idx < end and bisearch(ord(text[idx]), GRAPHEME_EXTEND):
+            while idx < end and _bisearch(ord(text[idx]), extend_table):
                 idx += 1
             continue
         break
@@ -111,6 +114,7 @@ def wcswidth(
     prev_was_virama = False
     ri_unpaired = False
     cluster_width = 0
+    # Bind the globals to locals, a CPython performance hack
     vs16_nw_table = VS16_NARROW_TO_WIDE['9.0.0']
     vs15_wn_table = VS15_WIDE_TO_NARROW['9.0.0']
     _bisearch = bisearch
@@ -148,7 +152,7 @@ def wcswidth(
 
         # VS15 (U+FE0E): text variation selector, requests narrow presentation.
         if ucs == 0xFE0E and last_measured_idx >= 0:
-            if bisearch(last_measured_ucs, vs15_wn_table) and last_measured_w == 2:
+            if _bisearch(last_measured_ucs, vs15_wn_table) and last_measured_w == 2:
                 total_width -= 1
             last_measured_idx = -2
             idx += 1
@@ -283,6 +287,7 @@ def wcstwidth(
     cluster_start = -1
     total_before_cluster = 0
     cluster_width = 0
+    # Bind the globals to locals, because local reads are faster than global reads.
     vs16_nw_table = VS16_NARROW_TO_WIDE['9.0.0']
     vs15_wn_table = VS15_WIDE_TO_NARROW['9.0.0']
     _bisearch = bisearch
@@ -346,8 +351,8 @@ def wcstwidth(
         # VS15 (U+FE0E): text variation selector, requests narrow presentation.
         if ucs == 0xFE0E and last_measured_idx >= 0:
             base_ucs = last_measured_ucs
-            vs15_narrow = bisearch(base_ucs, vs15_wn_table)
-            if _vs15_wider and bisearch(base_ucs, _vs15_wider):
+            vs15_narrow = _bisearch(base_ucs, vs15_wn_table)
+            if _vs15_wider and _bisearch(base_ucs, _vs15_wider):
                 vs15_narrow = False
             if vs15_narrow and last_measured_w == 2:
                 total_width -= 1
@@ -374,13 +379,13 @@ def wcstwidth(
             # C0/C1 control character
             return -1
         # Apply single-codepoint terminal overrides (pre-merged tuples)
-        if w == 2 and _narrower and bisearch(ucs, _narrower):
+        if w == 2 and _narrower and _bisearch(ucs, _narrower):
             w = 1
-        elif w == 2 and _zeroer and bisearch(ucs, _zeroer):
+        elif w == 2 and _zeroer and _bisearch(ucs, _zeroer):
             w = 0
-        if w == 1 and _narrow_wider and bisearch(ucs, _narrow_wider):
+        if w == 1 and _narrow_wider and _bisearch(ucs, _narrow_wider):
             w = 2
-        elif w == 1 and _narrow_zeroer and bisearch(ucs, _narrow_zeroer):
+        elif w == 1 and _narrow_zeroer and _bisearch(ucs, _narrow_zeroer):
             w = 0
         if w > 0:
             # virama+consonant extends current cluster; otherwise start new
