@@ -331,7 +331,19 @@ expand_tabs_to(const char *text, size_t len, int ts, sbuf_t *out)
     sbuf_init(out);
     for (i = 0; i < len; i++) {
         unsigned char b = (unsigned char) text[i];
-        if (b == '\t' && ts > 0) {
+        wcwidth_esc_result_t er = {
+            .type = WCWIDTH_ESC_UNRECOGNIZED, .start = text + i, .length = 1};
+        if (b == ESC)
+            wcwidth_escape_classify(text, len, i, &er);
+        if (er.type == WCWIDTH_ESC_SGR) {
+            /* SGR styling does not advance the tab column. */
+            if (!sbuf_append(out, text + i, er.length)) {
+                sbuf_free(out);
+                return false;
+            }
+            i += er.length - 1;
+        }
+        else if (b == '\t' && ts > 0) {
             int n = ts - (int) (col % (size_t) ts);
             int j;
             for (j = 0; j < n; j++) {
@@ -537,6 +549,7 @@ static bool
 _split_uax14(const char *text, size_t len, chunklist_t *out, const wcwidth_wrap_opts_t *opts)
 {
     uint32_t *cps = NULL;
+    size_t *char_start = NULL;
     size_t *char_end = NULL;
     size_t *breaks = NULL;
     uint8_t *mandatory = NULL;
@@ -547,8 +560,11 @@ _split_uax14(const char *text, size_t len, chunklist_t *out, const wcwidth_wrap_
     bool ok = false;
 
     cps = malloc((len + 1) * sizeof(*cps));
+    char_start = malloc((len + 1) * sizeof(*char_start));
     char_end = malloc((len + 1) * sizeof(*char_end));
     if (cps == NULL)
+        goto done;
+    if (char_start == NULL)
         goto done;
     if (char_end == NULL)
         goto done;
@@ -563,6 +579,7 @@ _split_uax14(const char *text, size_t len, chunklist_t *out, const wcwidth_wrap_
             i += r.length;
             continue;
         }
+        char_start[nvis] = i;
         cp = utf8_decode(text + i, len - i, &slen);
         i += slen;
         cps[nvis] = cp;
@@ -588,14 +605,28 @@ _split_uax14(const char *text, size_t len, chunklist_t *out, const wcwidth_wrap_
             size_t end;
             end = (b + 1 < nbreaks) ? char_end[k - 1] : len;
             if (mandatory[b]) {
-                size_t marker = (k >= 2) ? char_end[k - 2] : start;
-                if (cps[k - 1] == '\n' && k >= 2 && cps[k - 2] == '\r')
-                    marker = (k >= 3) ? char_end[k - 3] : start;
-                if (marker > start) {
-                    if (!cl_push(out, text + start, marker - start))
+                bool crlf = (k >= 2 && cps[k - 1] == '\n' && cps[k - 2] == '\r');
+                size_t break_cp = crlf ? k - 2 : k - 1;
+                size_t break_off = char_start[break_cp];
+
+                /* Text before the break, including escapes, stays on the
+                 * prior line. */
+                if (break_off > start) {
+                    if (!cl_push(out, text + start, break_off - start))
                         goto done;
                 }
-                if (!cl_push(out, text + marker, end - marker))
+                if (crlf) {
+                    /* Escapes can sit between CR and LF. */
+                    size_t esc_start = char_end[k - 2];
+                    size_t esc_end = char_start[k - 1];
+                    if (esc_end > esc_start) {
+                        if (!cl_push(out, text + esc_start, esc_end - esc_start))
+                            goto done;
+                    }
+                    if (!cl_push(out, "\r\n", 2))
+                        goto done;
+                }
+                else if (!cl_push(out, text + break_off, end - break_off))
                     goto done;
             }
             else {
@@ -624,6 +655,7 @@ _split_uax14(const char *text, size_t len, chunklist_t *out, const wcwidth_wrap_
 
 done:
     free(cps);
+    free(char_start);
     free(char_end);
     free(breaks);
     free(mandatory);
@@ -645,7 +677,7 @@ _split(const char *text, size_t text_len, const wcwidth_wrap_opts_t *opts, chunk
 
     cl_init(out);
 
-    if (opts->expand_tabs) {
+    if (opts->expand_tabs && opts->tabsize > 0 && text_len && memchr(text, '\t', text_len)) {
         if (!expand_tabs_to(text, text_len, opts->tabsize, &proc))
             return false;
     }
@@ -943,7 +975,6 @@ _wrap_chunks(chunklist_t *chunks, const wcwidth_wrap_opts_t *opts, lines_t *line
     bool first = true;
 
     lines_init(lines);
-    cl_reverse(chunks);
 
     if (opts->max_lines > 0) {
         const char *ind = (opts->max_lines > 1) ? opts->subsequent_indent : opts->initial_indent;
@@ -952,6 +983,15 @@ _wrap_chunks(chunklist_t *chunks, const wcwidth_wrap_opts_t *opts, lines_t *line
         if (str_width(ind, opts) + chunk_width(ps, strlen(ps), opts) > opts->width)
             return -2;
     }
+
+    /* Drop trailing mandatory breaks before reversing. Trailing breaks add a
+     * truncation placeholder when max_lines is set. The max_lines gate matches
+     * Python. */
+    if (opts->max_lines > 0) {
+        while (chunks->count > 0 && is_mandatory_break_chunk(cl_last(chunks), opts))
+            cl_pop(chunks);
+    }
+    cl_reverse(chunks);
 
     while (chunks->count > 0) {
         chunklist_t cur;

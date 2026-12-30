@@ -249,6 +249,21 @@ def test_wrap_fix_sentence_endings(text, w, expected):
     assert wrap(text, w, fix_sentence_endings=True) == expected
 
 
+@pytest.mark.parametrize('line_break', ['unicode', 'ascii'])
+@pytest.mark.parametrize('text,w,expected', [
+    (f'{SGR_RED}Failed.{SGR_RESET} Retry.', 15, [f'{SGR_RED}Failed.{SGR_RESET}  Retry.']),
+    (f'{SGR_RED}Failed.{SGR_RESET} Retry.', 14, [f'{SGR_RED}Failed.{SGR_RESET}', 'Retry.']),
+    (f'{SGR_RED}OK{SGR_RESET}. Continue.', 15, [f'{SGR_RED}OK{SGR_RESET}. Continue.']),
+])
+def test_wrap_fix_sentence_endings_sequences(text, w, expected, line_break):
+    assert wrap(text, w, fix_sentence_endings=True, line_break=line_break) == expected
+
+
+def test_wrap_fix_sentence_endings_trailing_escape():
+    """A reset at the end keeps its style and drops the trailing space."""
+    assert wrap(f'A. {SGR_RESET}', 10, fix_sentence_endings=True) == [f'A.{SGR_RESET}']
+
+
 # Comprehensive stdlib compatibility
 TEXTWRAP_KWARGS = [
     {'break_long_words': False, 'drop_whitespace': False},
@@ -374,6 +389,14 @@ def test_wrap_invalid_line_break():
     ('a\u2029b', ['a', 'b']),
     ('\n', []),
     ('\r\n', []),
+    (f'{SGR_RED}a{SGR_RESET}\nb', [f'{SGR_RED}a{SGR_RESET}', 'b']),
+    (f'{SGR_RED}a{SGR_RESET}\r\nb', [f'{SGR_RED}a{SGR_RESET}', 'b']),
+    (f'a\r{SGR_RESET}\nb', [f'a{SGR_RESET}', 'b']),
+    (f'a\n{SGR_RESET}', ['a', SGR_RESET]),
+    (f'a{SGR_RED}\nb', [f'a{SGR_RED}{SGR_RESET}', f'{SGR_RED}b{SGR_RESET}']),
+    (f'{SGR_RED}\nb', [f'{SGR_RED}{SGR_RESET}', f'{SGR_RED}b{SGR_RESET}']),
+    (f'a\n{SGR_RESET}\nb', ['a', SGR_RESET, 'b']),
+    (f'{OSC_HYPERLINK}\ny', [OSC_HYPERLINK, 'y']),
 ])
 def test_wrap_mandatory_breaks(text, expected, control_codes):
     assert wrap(text, 10, replace_whitespace=False, control_codes=control_codes) == expected
@@ -464,6 +487,35 @@ def test_wrap_mixed(benchmark, text, w, expected):
 def test_wrap_tabsize_wide_chars(text, w, tabsize, expected):
     """Verify tabsize respects wide character column positions."""
     assert wrap(text, w, tabsize=tabsize) == expected
+
+
+@pytest.mark.parametrize('line_break', ['ascii', 'unicode'])
+def test_wrap_tabs_after_sgr(line_break):
+    """Coloring a column does not shift its tab stop."""
+    label = f'{SGR_RED}abc{SGR_RESET}'
+    assert wrap(f'{label}\tX', width=5, tabsize=4, line_break=line_break) == [f'{label} X']
+
+
+def test_wrap_tabs_between_sequences():
+    """The tab column holds across style changes and resets at a newline."""
+    text = f'a{SGR_RED}b\tc{SGR_RESET}\td\n{SGR_RED}e{SGR_RESET}\tf'
+    assert wrap(text, width=9, tabsize=4, replace_whitespace=False) == [
+        f'a{SGR_RED}b  c{SGR_RESET}   d', f'{SGR_RED}e{SGR_RESET}   f']
+
+
+@pytest.mark.parametrize('label', ['\u4e2d', 'e\u0301', SMILEY_VS16, FAMILY_ZWJ])
+def test_wrap_styled_tabs_match_plain_text(label):
+    """Styled tabs expand the same as the plain-text tab expansion."""
+    plain = f'{label}\t\tX'
+    styled = f'{SGR_RED}{label}{SGR_RESET}\t\tX'
+    assert wrap(styled, 40, tabsize=4) == [
+        plain.expandtabs(4).replace(label, f'{SGR_RED}{label}{SGR_RESET}')]
+
+
+def test_wrap_tab_after_hyperlink_counts_bytes():
+    """A hyperlink before a tab counts its bytes for the tab column."""
+    text = f'{SGR_RED}a{SGR_RESET}{OSC_HYPERLINK}\tX'
+    assert wrap(text, 40, tabsize=4) == [f'{SGR_RED}a{SGR_RESET}{OSC_HYPERLINK}    X']
 
 
 OSC_START_ST = '\x1b]8;;http://example.com\x1b\\'
@@ -691,6 +743,29 @@ def test_wrap_max_lines_sequences(text, w, ml, ph, expected):
     assert wrap(text, w, max_lines=ml, placeholder=ph) == expected
 
 
+@pytest.mark.parametrize('drop_whitespace', [True, False])
+@pytest.mark.parametrize('breaks', ['\n', '\n\n', '\r\n\u2028'])
+def test_wrap_max_lines_ignores_trailing_mandatory_breaks(breaks, drop_whitespace):
+    """Trailing mandatory line breaks do not produce a truncation placeholder."""
+    opts = {'max_lines': 1, 'replace_whitespace': False, 'drop_whitespace': drop_whitespace}
+    assert not wrap(breaks, 15, **opts)
+    assert wrap('hello' + breaks, 15, **opts) == ['hello']
+    assert wrap('hello' + breaks + 'world', 15, **opts) == ['hello [...]']
+
+
+def test_wrap_max_lines_trailing_break_ascii_mode():
+    """Ascii mode collapses newlines to spaces before wrapping."""
+    assert wrap('hello\n\n', 15, max_lines=1, line_break='ascii') == ['hello']
+    assert wrap('hello\n\nworld', 15, max_lines=1, line_break='ascii') == ['hello  world']
+
+
+@pytest.mark.parametrize('breaks', ['\n\n', '\r\n\r\n'])
+def test_wrap_max_lines_styled_trailing_breaks(breaks):
+    """A styled word before trailing breaks keeps its style and gains no placeholder."""
+    word = f'{SGR_RED}ERROR{SGR_RESET}'
+    assert wrap(word + breaks, 10, replace_whitespace=False, max_lines=1) == [word]
+
+
 def test_wrap_max_lines_hyperlink_closed():
     """Truncation inside a hyperlink closes it before the placeholder."""
     text = f'{OSC_START_ST}Click here please{OSC_END_ST}'
@@ -889,3 +964,68 @@ def test_wrap_drops_styled_blank_line_at_wider_widths(width):
         SGR_RED + text[:width] + SGR_RESET,
         SGR_RED + text[width:] + SGR_RESET,
     ]
+
+
+@pytest.mark.parametrize('word', [
+    'a' * 20_000,
+    '\u00e9' * 20_000,
+    '\x1b[31m' + 'a' * 20_000 + '\x1b[0m',
+], ids=['ascii', 'latin', 'sequences'])
+def test_wrap_long_word_is_linear(monkeypatch, word):
+    """Wrapping a long word measures a bounded amount of text."""
+    module = importlib.import_module('wcwidth.textwrap')
+    read = []
+
+    def count(func):
+        def wrapper(text, **kwargs):
+            read.append(len(text))
+            return func(text, **kwargs)
+        return wrapper
+
+    monkeypatch.setattr(module, 'wcwidth_width', count(module.wcwidth_width))
+    monkeypatch.setattr(module, 'iter_sequences', count(module.iter_sequences))
+    lines = wrap(word, 80)
+    # Quadratic behaviour reads about 250 times the word length, so 50 times
+    # leaves room while still catching it.
+    assert sum(read) < 50 * len(word)
+    assert wcwidth.strip_sequences(''.join(lines)) == wcwidth.strip_sequences(word)
+
+
+def test_wrap_long_word_strict_raises():
+    """Strict mode reports a sequence far into a long word."""
+    with pytest.raises(ValueError, match='position 5000'):
+        wrap('\u00e9' * 5000 + '\x1b[H', 10, control_codes='strict', max_lines=1)
+
+
+@pytest.mark.parametrize('tail', ['', '\u0301', '\ufe0f', '\b' * 9, '\x1b[9D', '\u200d\U0001F469'])
+def test_wrap_long_word_matches_short_prefix(tail):
+    """The first lines match when a tail is added to a long word."""
+    word = '\U0001F468' * 200 + tail
+    assert wrap(word, 10)[:30] == wrap('\U0001F468' * 200, 10)[:30]
+
+
+def test_wrap_long_word_grapheme_cut_at_prefix():
+    """A prefix that ends mid-grapheme still wraps within the width."""
+    # One narrow char plus 52 flags makes 105 code points. The width-10 prefix
+    # is 104 code points, which ends after the first half of the last flag.
+    word = 'a' + '\U0001F1FA\U0001F1F8' * 52
+    result = wrap(word, 10)
+    assert all(wcwidth.width(line) <= 10 for line in result)
+    assert ''.join(result) == word
+
+
+def test_wrap_long_word_zero_width():
+    """A long zero-width word measures fully and fits one line."""
+    word = '\u0301' * 400
+    assert wrap(word, 80) == [word]
+
+
+@pytest.mark.parametrize('line_break', ['unicode', 'ascii'])
+@pytest.mark.parametrize('text,expected', [
+    (f' {SGR_RESET}\u3000', []),
+    (f'\u00a0{SGR_RESET} ', []),
+    (f'hello\n\u00a0{SGR_RESET} ', ['hello']),
+])
+def test_wrap_ends_with_mixed_whitespace_around_style(text, expected, line_break):
+    """A trailing whitespace-only line with a style is dropped."""
+    assert wrap(text, 5, line_break=line_break) == expected

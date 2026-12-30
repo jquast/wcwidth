@@ -333,9 +333,9 @@ CLIP_HYPERLINK_CONTROL_CODES_CASES = [
     ('parse', 0, 3, f'{OSC_START_BEL}lin{OSC_END_BEL}'),
     ('parse', 0, 2, f'{OSC_START_BEL}li{OSC_END_BEL}'),
     ('parse', 0, 1, f'{OSC_START_BEL}l{OSC_END_BEL}'),
-    # these next two are certainly "in error"
-    ('parse', 1, 4, f'{OSC_START_BEL}ink{OSC_END_BEL}y'),
-    ('parse', 1, 3, f'{OSC_START_BEL}in{OSC_END_BEL}x'),
+    ('parse', 1, 4, f'{OSC_START_BEL}ink{OSC_END_BEL}'),
+    # Overwriting the second cell of a two-column link is still best effort.
+    ('parse', 1, 3, f'{OSC_START_BEL} x{OSC_END_BEL}'),
     ('parse', 1, 2, f'{OSC_START_BEL}i{OSC_END_BEL}'),
     ('ignore', 0, 20, f'{_HLINK_OVERWRITE}'),
     # and these two, 'xy' are missing entirely, also "in error"
@@ -361,6 +361,11 @@ CLIP_HYPERLINK_PAINTER_CASES = [
     # Hyperlink overlapping clip window -- clipped
     (f'\x1b[2D{OSC_START_BEL}abcdef{OSC_END_BEL}', 'parse', 0, 3,
      f'{OSC_START_BEL}abc{OSC_END_BEL}'),
+    # Hyperlink followed by cursor advance is translated to space
+    (f'{OSC_START_BEL}link{OSC_END_BEL}\x1b[2Cok', 'parse', 1, 8,
+     f'{OSC_START_BEL}ink{OSC_END_BEL}  ok'),
+    (f'{OSC_START_BEL}中文{OSC_END_BEL}\x1b[2Cok', 'parse', 1, 8,
+     f'{OSC_START_BEL} 文{OSC_END_BEL}  ok'),
     # Bare ESC inside hyperlink in painter path
     (f'\x1b[2D{OSC_START_BEL}a\x1bb{OSC_END_BEL}', 'parse', 0, 4,
      f'{OSC_START_BEL}a\x1bb{OSC_END_BEL}'),
@@ -585,6 +590,42 @@ def test_clip_strict_indeterminate_raises(seq, cap_name):
     """Clip() strict mode raises ValueError on indeterminate-effect sequences."""
     with pytest.raises(ValueError, match='Indeterminate cursor sequence'):
         clip(f'hello{seq}world', 0, 10, control_codes='strict')
+
+
+@pytest.mark.parametrize('text,match', [
+    ('hello\x01world', 'Illegal control character'),
+    ('hello\x85world', 'Illegal control character'),
+    ('hello\nworld', 'Vertical movement character'),
+    ('ab\x08\x01cd', 'Illegal control character'),
+])
+def test_clip_strict_bare_control_raises(text, match):
+    """Strict mode raises on bare illegal and vertical control characters."""
+    with pytest.raises(ValueError, match=match):
+        clip(text, 0, 20, control_codes='strict')
+
+
+@pytest.mark.parametrize('overtyping', [False, True])
+def test_clip_strict_bare_control_past_window_raises(overtyping):
+    """Strict mode validates past the clip window end."""
+    with pytest.raises(ValueError, match='Illegal control character'):
+        clip('helloX\x01', 0, 5, control_codes='strict', overtyping=overtyping)
+    with pytest.raises(ValueError, match='Vertical movement character'):
+        clip('helloX\n', 0, 5, control_codes='strict', overtyping=overtyping)
+    with pytest.raises(ValueError, match='Illegal control character'):
+        clip('\x1b[31mhelloX\x01', 0, 5, control_codes='strict',
+             overtyping=overtyping)
+
+
+def test_clip_strict_bare_control_before_cursor_movement_raises():
+    """Strict mode checks text before a cursor movement that follows the window."""
+    with pytest.raises(ValueError, match='Illegal control character'):
+        clip('helloX\x01\x1b[2C', 0, 5, control_codes='strict', overtyping=True)
+
+
+def test_clip_strict_vertical_in_window_painter_raises():
+    """Strict mode raises on a vertical character inside the window in the painter."""
+    with pytest.raises(ValueError, match='Vertical movement character'):
+        clip('hello\nworld', 0, 10, control_codes='strict', overtyping=True)
 
 
 @pytest.mark.parametrize('seq,cap_name', INDETERMINATE_SEQUENCES)
