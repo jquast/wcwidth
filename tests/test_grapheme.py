@@ -9,6 +9,7 @@ import pytest
 
 # local
 from wcwidth import list_versions, iter_graphemes, iter_graphemes_reverse, grapheme_boundary_before
+from wcwidth.grapheme import GCB, _grapheme_cluster_break
 
 try:
     chr(0x2fffe)
@@ -108,6 +109,43 @@ def read_grapheme_break_test():
 def test_core_grapheme(input_str, expected):
     """Basic grapheme cluster segmentation."""
     assert list(iter_graphemes(input_str)) == expected
+
+
+@pytest.mark.parametrize("ucs", [-1, 0x110000])
+def test_grapheme_cluster_break_out_of_range(ucs):
+    """Codepoints outside the paged class table return GCB.OTHER."""
+    assert _grapheme_cluster_break(ucs) is GCB.OTHER
+
+
+@pytest.mark.parametrize(("ucs", "expected"), [
+    (0x000D, GCB.CR),
+    (0x000A, GCB.LF),
+    (0x0000, GCB.CONTROL),
+    (0x007F, GCB.CONTROL),
+    (0x00AD, GCB.CONTROL),   # SOFT HYPHEN
+    (0x200D, GCB.ZWJ),
+    (0x0301, GCB.EXTEND),
+    (0x0903, GCB.SPACING_MARK),
+    (0x0600, GCB.PREPEND),
+    (0x1100, GCB.L),
+    (0x1160, GCB.V),
+    (0x11A8, GCB.T),
+    (0xAC00, GCB.LV),
+    (0xAC01, GCB.LVT),
+    (0x1F1E6, GCB.REGIONAL_INDICATOR),
+    (0x0041, GCB.OTHER),     # 'A'
+])
+def test_grapheme_cluster_break_classification(ucs, expected):
+    """The break class lookup returns the UAX #29 value for representative codepoints."""
+    assert _grapheme_cluster_break(ucs) is expected
+
+
+@pytest.mark.skipif(NARROW_ONLY, reason="requires wide Unicode")
+@pytest.mark.parametrize("ucs", [0xE1000, 0xF0000, 0x100000])
+def test_iter_graphemes_above_class_table_max(ucs):
+    """Codepoints above the grapheme class table maximum are their own clusters."""
+    text = 'a' + chr(ucs) + 'b'
+    assert list(iter_graphemes(text)) == ['a', chr(ucs), 'b']
 
 
 @pytest.mark.parametrize(("input_str", "start", "end", "expected"), [

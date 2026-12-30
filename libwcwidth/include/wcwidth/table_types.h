@@ -61,7 +61,7 @@ wcwidth_class_paged8_get(uint32_t ucs, uint32_t min, uint32_t max, unsigned shif
 /*
  * Look up a byte-wide class of *ucs* in a paged table, or 0 when out of range.
  *
- * Each page holds ``1 << shift`` entries, so the page number is shifted rather than doubled.
+ * Each page holds ``1 << shift`` entries, so the page number is shifted instead of doubled.
  */
 static inline unsigned
 wcwidth_class_paged8_get8(uint32_t ucs, uint32_t min, uint32_t max, unsigned shift,

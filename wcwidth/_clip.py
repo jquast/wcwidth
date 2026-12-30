@@ -971,8 +971,8 @@ def clip(
     if text.isascii() and text.isprintable():
         return text[start:end]
 
-    # Offload to libwcwidth, which reports an unsupported sequence rather than
-    # answering differently.  Only the options are tested here, never the text.
+    # Offload to libwcwidth, which reports an unsupported sequence the same way
+    # the Python path does. Only the options are tested here, never the text.
     if (_c_clip is not None
             and control_codes == 'parse'
             and overtyping is not True

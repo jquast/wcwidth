@@ -90,6 +90,7 @@ _EXT_SOURCES = [
     "libwcwidth/src/tables/table_zero.c",
     "libwcwidth/src/tables/table_ambiguous.c",
     "libwcwidth/src/tables/table_grapheme.c",
+    "libwcwidth/src/tables/table_grapheme_dfa.c",
     "libwcwidth/src/tables/table_linebreak.c",
     "libwcwidth/src/tables/table_mc.c",
     "libwcwidth/src/tables/table_vs15.c",

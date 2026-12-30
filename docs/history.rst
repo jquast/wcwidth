@@ -19,6 +19,8 @@ History
     OSC 8 hyperlink, `PR #360`_.
   * **Bugfix** `clip()`_ with ``control_codes='strict'`` raises on bare illegal and
     vertical control characters, matching `width()`_, `PR #360`_.
+  * **Improved** performance of grapheme cluster segmentation by ~10% using deterministic finite
+    automaton (DFA) tables generated from Unicode data, `PR #356`_.
 
 0.9.6 *2026-12-03*
   * **Bugfix** `wrap()`_ no longer leaves whitespace before a trailing style sequence when
@@ -398,7 +400,8 @@ https://www.cl.cam.ac.uk/~mgk25/ucs/wcwidth.c::
 .. _`PR #329`: https://github.com/jquast/wcwidth/pull/329
 .. _`PR #335`: https://github.com/jquast/wcwidth/pull/335
 .. _`PR #336`: https://github.com/jquast/wcwidth/pull/336
-.. _`PR #338`: https://github.com/jquast/wcwidth/pull/337
+.. _`PR #338`: https://github.com/jquast/wcwidth/pull/338
+.. _`PR #356`: https://github.com/jquast/wcwidth/pull/356
 .. _`PR #359`: https://github.com/jquast/wcwidth/pull/359
 .. _`PR #360`: https://github.com/jquast/wcwidth/pull/360
 .. _`Issue #101`: https://github.com/jquast/wcwidth/issues/101

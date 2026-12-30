@@ -51,6 +51,49 @@ wcwidth_gcb_class(uint32_t ucs)
                                     {{ gcb.c_name }}_PAGES);
 }
 
+/* Grapheme cluster boundary automaton; see bin/grapheme_dfa.py. */
+#define WCWIDTH_GRAPHEME_CLASS_MIN 0x{{ '%x' % grapheme_dfa.lo }}u
+#define WCWIDTH_GRAPHEME_CLASS_MAX 0x{{ '%x' % grapheme_dfa.hi }}u
+#define WCWIDTH_GRAPHEME_CLASS_SHIFT {{ grapheme_dfa.shift }}u
+#define WCWIDTH_GRAPHEME_CLASS_INDEX_LEN {{ grapheme_dfa.index_len }}
+#define WCWIDTH_GRAPHEME_CLASS_PAGES_LEN {{ grapheme_dfa.pages_len }}
+#define WCWIDTH_GRAPHEME_CLASS_ASCII_LEN {{ grapheme_dfa.ascii | length }}
+#define WCWIDTH_GRAPHEME_DFA_START {{ grapheme_dfa.start_state }}u
+#define WCWIDTH_GRAPHEME_DFA_NSTATES {{ grapheme_dfa.nstates }}u
+#define WCWIDTH_GRAPHEME_DFA_STATE_BITS {{ grapheme_dfa.state_bits }}u
+#define WCWIDTH_GRAPHEME_DFA_STATE_MASK {{ grapheme_dfa.state_mask }}u
+#define WCWIDTH_GRAPHEME_DFA_BREAK_BIT {{ grapheme_dfa.break_bit }}u
+#define WCWIDTH_GRAPHEME_DFA_FIELD_BITS {{ grapheme_dfa.state_bits + 1 }}u
+#define WCWIDTH_GRAPHEME_DFA_FIELDS_PER_WORD {{ grapheme_dfa.fields_per_word }}u
+#define WCWIDTH_GRAPHEME_DFA_WORDS_PER_CLASS {{ grapheme_dfa.words_per_class }}u
+#define WCWIDTH_GRAPHEME_TRANSITIONS_LEN {{ grapheme_dfa.flat_words | length }}
+extern const uint8_t WCWIDTH_GRAPHEME_CLASS_INDEX[];
+extern const uint8_t WCWIDTH_GRAPHEME_CLASS_PAGES[];
+extern const uint8_t WCWIDTH_GRAPHEME_CLASS_ASCII[];
+extern const uint32_t WCWIDTH_GRAPHEME_TRANSITIONS[];
+
+static inline unsigned
+wcwidth_grapheme_class(uint32_t ucs)
+{
+    if (ucs < 0x80) {
+        return WCWIDTH_GRAPHEME_CLASS_ASCII[ucs];
+    }
+    return wcwidth_class_paged8_get8(ucs, WCWIDTH_GRAPHEME_CLASS_MIN, WCWIDTH_GRAPHEME_CLASS_MAX,
+                                     WCWIDTH_GRAPHEME_CLASS_SHIFT, WCWIDTH_GRAPHEME_CLASS_INDEX,
+                                     WCWIDTH_GRAPHEME_CLASS_PAGES);
+}
+
+static inline unsigned
+wcwidth_grapheme_transition(unsigned cls, unsigned state)
+{
+    unsigned word =
+        cls * WCWIDTH_GRAPHEME_DFA_WORDS_PER_CLASS + state / WCWIDTH_GRAPHEME_DFA_FIELDS_PER_WORD;
+    unsigned shift =
+        (state % WCWIDTH_GRAPHEME_DFA_FIELDS_PER_WORD) * WCWIDTH_GRAPHEME_DFA_FIELD_BITS;
+    return (WCWIDTH_GRAPHEME_TRANSITIONS[word] >> shift)
+           & ((1u << WCWIDTH_GRAPHEME_DFA_FIELD_BITS) - 1u);
+}
+
 /* Line breaking classes; see wcwidth_linebreak_class() in linebreak.c. */
 {% if linebreak %}{% for name, value in linebreak.named_values %}#define WCWIDTH_LB_{{ name }} {{ value }}
 {% endfor %}

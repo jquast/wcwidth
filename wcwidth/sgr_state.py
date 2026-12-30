@@ -379,9 +379,9 @@ def propagate_sgr(lines: Sequence[str]) -> list[str]:
     This is useful in cases of making special editors and viewers, and is used for the
     default modes (propagate_sgr=True) of :func:`wcwidth.wrap` and :func:`wcwidth.clip`.
 
-    When wrapping and clipping text containing SGR sequences, maybe a previous line enabled the BLUE
-    color--if we are viewing *only* the line following, we would want the carry over the BLUE color,
-    and all lines with sequences should end with terminating reset (``\x1b[0m``).
+    A previous line can enable a color such as BLUE. When you wrap or clip text that
+    contains SGR sequences, that color must carry over to the following line, and each
+    line that contains sequences must end with a reset (``\x1b[0m``).
     """
     # Fast path: check if any line contains SGR sequences
     if not any(_SGR_QUICK_CHECK.search(line) for line in lines) or not lines:

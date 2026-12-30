@@ -68,10 +68,12 @@ def linebreak_class(ucs: int) -> LineBreak:
     :param ucs: Codepoint ordinal.
     :returns: :class:`LineBreak` class value.
     """
-    lo, hi = 0, len(LINEBREAK_RANGES) - 1
+    # Bind the table global to a local, a CPython performance hack
+    ranges = LINEBREAK_RANGES
+    lo, hi = 0, len(ranges) - 1
     while lo <= hi:
         mid = (lo + hi) // 2
-        start, end, cls = LINEBREAK_RANGES[mid]
+        start, end, cls = ranges[mid]
         if ucs < start:
             hi = mid - 1
         elif ucs > end:

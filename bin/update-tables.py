@@ -48,6 +48,8 @@ except ImportError:
     # 3rd party
     from yaml import SafeLoader
 
+# 3rd party
+from grapheme_dfa import INCB_TABLES, GCB_RANGE_TABLES, GraphemeDfa, build
 
 EXCLUDE_VERSIONS = ['2.0.0', '2.1.2', '3.0.0', '3.1.0', '3.2.0', '4.0.0']
 
@@ -425,7 +427,8 @@ class GcbClassTable:
     @classmethod
     def build(cls, tables: Mapping[str, TableDef]) -> Self:
         """Assign each codepoint its break class and pick the cheapest page size."""
-        nibbles, lo, hi = cls._pack(tables)
+        payload, lo, hi = cls._payload(tables)
+        nibbles = cls._nibbles(payload)
         best = None
         for shift in cls.PAGE_SHIFTS:
             page_bytes = 1 << (shift - 1)
@@ -446,7 +449,8 @@ class GcbClassTable:
         return best
 
     @classmethod
-    def _pack(cls, tables: Mapping[str, TableDef]) -> tuple[bytes, int, int]:
+    def _payload(cls, tables: Mapping[str, TableDef]) -> tuple[bytes, int, int]:
+        """Return one class byte per codepoint, and the first and last assigned codepoints."""
         assigned: dict[int, int] = {}
         for name, codepoint in cls.SINGLE_CODEPOINTS:
             assigned[codepoint] = cls.VALUES[name]
@@ -456,14 +460,21 @@ class GcbClassTable:
                 for codepoint in range(start, end + 1):
                     assigned.setdefault(codepoint, value)
         lo, hi = min(assigned), max(assigned)
-        nibbles = bytearray((hi - lo + 2) // 2)
+        payload = bytearray(hi - lo + 1)
         for codepoint, value in assigned.items():
-            offset = codepoint - lo
+            payload[codepoint - lo] = value
+        return bytes(payload), lo, hi
+
+    @staticmethod
+    def _nibbles(payload: bytes) -> bytes:
+        """Pack two class values per byte, low nibble first."""
+        nibbles = bytearray((len(payload) + 1) // 2)
+        for offset, value in enumerate(payload):
             if offset & 1:
                 nibbles[offset >> 1] |= value << 4
             else:
                 nibbles[offset >> 1] |= value
-        return bytes(nibbles), lo, hi
+        return bytes(nibbles)
 
     @staticmethod
     def _paginate(payload: bytes, page_bytes: int) -> tuple[list[int], list[bytes]]:
@@ -490,6 +501,55 @@ class GcbClassTable:
         return tuple(
             '    ' + ' '.join(f'0x{value:02x},' for value in values[offset:offset + per_row])
             for offset in range(0, len(values), per_row))
+
+
+def _build_grapheme_dfa(tables: Mapping[str, TableDef]) -> GraphemeDfa:
+    """Build the minimized grapheme boundary automaton from the parsed tables."""
+    gcb_tables = {
+        name: tables['GRAPHEME_' + name].as_value_ranges()
+        for name, _ in GCB_RANGE_TABLES
+    }
+    incb_tables = {
+        name: tables[name].as_value_ranges()
+        for name, _ in INCB_TABLES
+    }
+    return build(gcb_tables, tables['EXTENDED_PICTOGRAPHIC'].as_value_ranges(), incb_tables)
+
+
+@dataclass(frozen=True)
+class GraphemeDfaRenderCtx(RenderContext):
+    dfa: GraphemeDfa
+
+
+@dataclass
+class GraphemeDfaPyRenderDef(RenderDefinition):
+    render_context: GraphemeDfaRenderCtx
+
+    @classmethod
+    def new(cls, tables: Mapping[str, TableDef]) -> Self:
+        return cls(
+            jinja_filename='grapheme_dfa.py.j2',
+            output_filename=os.path.join(PATH_UP, 'wcwidth', 'table_grapheme_dfa.py'),
+            render_context=GraphemeDfaRenderCtx(dfa=_build_grapheme_dfa(tables)),
+        )
+
+
+@dataclass
+class CGraphemeDfaRenderDef(RenderDefinition):
+    render_context: GraphemeDfaRenderCtx
+
+    @classmethod
+    def new(cls, tables: Mapping[str, TableDef]) -> Self:
+        return cls(
+            jinja_filename='c_grapheme_dfa.c.j2',
+            output_filename=os.path.join(PATH_UP, 'libwcwidth', 'src', 'tables',
+                                         'table_grapheme_dfa.c'),
+            render_context=GraphemeDfaRenderCtx(dfa=_build_grapheme_dfa(tables)),
+        )
+
+    @property
+    def header_context(self) -> Mapping[str, Any]:
+        return {'grapheme_dfa': self.render_context.dfa}
 
 
 @dataclass
@@ -950,7 +1010,7 @@ def fetch_table_wide_data() -> UnicodeTableRenderCtx:
     # Also subtract Hangul Jamo Vowels and Hangul Trailing Consonants
     table[version].values = table[version].values.difference(HANGUL_JAMO_ZEROWIDTH)
 
-    # Subtract Default_Ignorable_Code_Point characters (they should be zero-width).
+    # Subtract Default_Ignorable_Code_Point characters (they are zero-width).
     # Exception: U+115F HANGUL CHOSEONG FILLER remains wide for jamo composition.
     # See https://github.com/jquast/wcwidth/issues/118
     default_ignorable = set(parse_derived_core_property(
@@ -1004,7 +1064,7 @@ def fetch_table_zero_data() -> UnicodeTableRenderCtx:
         property_name='Default_Ignorable_Code_Point'))
 
     # Remove U+115F HANGUL CHOSEONG FILLER from zero-width table.
-    # Although it has Default_Ignorable_Code_Point property, it should remain
+    # Although it has Default_Ignorable_Code_Point property, it must remain
     # width 2 because it combines with other Hangul Jamo to form width-2
     # syllable blocks.
     table[version].values.discard(0x115F)
@@ -1026,7 +1086,7 @@ def fetch_table_zero_data() -> UnicodeTableRenderCtx:
 
     # Remove Prepended_Concatenation_Mark characters from zero-width.
     # Per Unicode Standard Annex #44, these format characters (General_Category=Cf) have
-    # mandatory visible display and should NOT be treated as invisible.
+    # mandatory visible display and must not be treated as invisible.
     # See https://github.com/jquast/wcwidth/issues/119
     table[version].values = table[version].values.difference(
         parse_derived_core_property(
@@ -1047,8 +1107,8 @@ def fetch_table_category_mc_data() -> UnicodeTableRenderCtx:
     Fetch Spacing Combining Mark (Mc) character table for the latest Unicode version.
 
     Characters with General_Category=Mc are combining marks that typically occupy a cell width when
-    following a base character, but should be zero-width when standalone. This table is used for
-    context-aware width measurement.
+    following a base character, but are zero-width when standalone. This table is used for context-
+    aware width measurement.
     """
     table: dict[UnicodeVersion, TableDef] = {}
     version = fetch_unicode_versions()[-1]
@@ -1109,8 +1169,8 @@ def fetch_table_ambiguous_data() -> UnicodeTableRenderCtx:
     table[version] = parse_category_ambiguous(
         fname=UnicodeDataFile.EastAsianWidth(version)
     )
-    # Subtract zero-width characters (they should remain zero-width
-    # regardless of ambiguous_width setting)
+    # Subtract zero-width characters (they must remain zero-width
+    # regardless of the ambiguous_width setting)
     table[version].values = table[version].values.difference(
         parse_category(
             fname=UnicodeDataFile.DerivedGeneralCategory(version),
@@ -1724,9 +1784,9 @@ class UnicodeDataFile:
     Methods like 'DerivedAge' return a local filename, but have the side-effect of fetching those
     files from unicode.org first, if not existing or out-of-date.
 
-    Because file modification times are used, for local files of TestEmojiZWJSequences and
-    TestEmojiVariationSequences, these files should be forcefully re-fetched CLI argument '--no-
-    check-last-modified'.
+    Because file modification times are used, you must re-fetch the local files
+    TestEmojiZWJSequences and TestEmojiVariationSequences with the CLI argument '--no-check-last-
+    modified'.
     """
 
     URL_UNICODE_DATA = 'https://www.unicode.org/Public/{version}/ucd/UnicodeData.txt'
@@ -2949,7 +3009,9 @@ def python_defs(latest_version: UnicodeVersion) -> Iterator[RenderDefinition]:
     yield UnicodeVersionPyRenderDef.new(UnicodeVersionPyRenderCtx([latest_version]))
     for name, fetch in TABLE_FETCHES:
         yield UnicodeTableRenderDef.new(f'{name}.py', fetch())
-    yield GraphemeTableRenderDef.new('table_grapheme.py', fetch_table_grapheme_data())
+    grapheme_context = fetch_table_grapheme_data()
+    yield GraphemeTableRenderDef.new('table_grapheme.py', grapheme_context)
+    yield GraphemeDfaPyRenderDef.new(grapheme_context.tables)
     yield LineBreakTableRenderDef.new('table_linebreak.py', fetch_table_linebreak_data())
     kt = collect_term_programs().known_terminals
     yield MergedOverridesRenderDef.new([
@@ -2976,6 +3038,7 @@ def c_defs(latest_version: UnicodeVersion) -> Iterator[RenderDefinition]:
     linebreak_context = fetch_table_linebreak_data()
     yield LineBreakTableRenderDef.new('table_linebreak.c', linebreak_context)
     yield CGcbClassRenderDef.new(grapheme_context.tables)
+    yield CGraphemeDfaRenderDef.new(grapheme_context.tables)
     bitset_context = build_bitset_tables(table_contexts, grapheme_context, linebreak_context)
     yield BitsetTablesRenderDef.new(
         'c_bitset_tables.c.j2',
