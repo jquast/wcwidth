@@ -16,16 +16,9 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Optional
 
 __lazy_modules__ = [
-    "wcwidth.table_gcb_class",
     "wcwidth.table_grapheme_dfa",
 ]
 # local
-from .table_gcb_class import (GCB_CLASS_MAX,
-                              GCB_CLASS_MIN,
-                              GCB_CLASS_INDEX,
-                              GCB_CLASS_PAGES,
-                              GCB_CLASS_SHIFT,
-                              GCB_CLASS_PAGE_BYTES)
 from .table_grapheme_dfa import (GRAPHEME_CLASS_MAX,
                                  GRAPHEME_CLASS_MIN,
                                  GRAPHEME_DFA_START,
@@ -36,6 +29,7 @@ from .table_grapheme_dfa import (GRAPHEME_CLASS_MAX,
                                  GRAPHEME_CLASS_SHIFT,
                                  GRAPHEME_DFA_NSTATES,
                                  GRAPHEME_DFA_BREAK_BIT,
+                                 GRAPHEME_DFA_CLASS_GCB,
                                  GRAPHEME_DFA_STATE_MASK,
                                  GRAPHEME_DFA_TRANSITIONS)
 
@@ -68,25 +62,11 @@ class GCB(IntEnum):
 
 
 _GCB_BY_VALUE = tuple(GCB)
-_GCB_CLASS_MASK = GCB_CLASS_PAGE_BYTES - 1
-
-
-# A cache hit is about twice as fast as the paged lookup.  The main iterator uses
-# the automaton class table directly; this cache serves boundary_before and reverse
-# scans, which revisit codepoints.
-@lru_cache(maxsize=1024)
-def _grapheme_cluster_break(ucs: int) -> GCB:
-    """Return the Grapheme_Cluster_Break property for a codepoint."""
-    if ucs < GCB_CLASS_MIN or ucs > GCB_CLASS_MAX:
-        return GCB.OTHER
-    offset = ucs - GCB_CLASS_MIN
-    page = GCB_CLASS_PAGES[GCB_CLASS_INDEX[offset >> GCB_CLASS_SHIFT]]
-    return _GCB_BY_VALUE[page[offset & _GCB_CLASS_MASK]]
 
 
 def _grapheme_class(ucs: int) -> int:
-    """Return the enriched grapheme class for a codepoint."""
-    if ucs < 0x80:
+    """Return the grapheme class for a codepoint."""
+    if 0 <= ucs < 0x80:
         return GRAPHEME_CLASS_ASCII[ucs]
     if ucs < GRAPHEME_CLASS_MIN or ucs > GRAPHEME_CLASS_MAX:
         return 0
@@ -95,6 +75,15 @@ def _grapheme_class(ucs: int) -> int:
         (GRAPHEME_CLASS_INDEX[offset >> GRAPHEME_CLASS_SHIFT] << GRAPHEME_CLASS_SHIFT)
         + (offset & GRAPHEME_CLASS_MASK)
     ]
+
+
+# A cache hit is about twice as fast as the paged lookup.  The main iterator uses
+# the automaton class table directly; this cache serves boundary_before and reverse
+# scans, which revisit codepoints.
+@lru_cache(maxsize=1024)
+def _grapheme_cluster_break(ucs: int) -> GCB:
+    """Return the Grapheme_Cluster_Break property for a codepoint."""
+    return _GCB_BY_VALUE[GRAPHEME_DFA_CLASS_GCB[_grapheme_class(ucs)]]
 
 
 def _iter_graphemes_python(

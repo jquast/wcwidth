@@ -49,7 +49,7 @@ except ImportError:
     from yaml import SafeLoader
 
 # 3rd party
-from grapheme_dfa_render import CGraphemeDfaRenderDef, GraphemeDfaPyRenderDef
+from grapheme_dfa import INCB_TABLES, GCB_RANGE_TABLES, GraphemeDfa, build
 
 EXCLUDE_VERSIONS = ['2.0.0', '2.1.2', '3.0.0', '3.1.0', '3.2.0', '4.0.0']
 
@@ -503,82 +503,53 @@ class GcbClassTable:
             for offset in range(0, len(values), per_row))
 
 
-@dataclass(frozen=True)
-class PythonGcbClassTable:
-    """Grapheme cluster break classes as a paged table of 256-byte pages."""
-
-    PAGE_BYTES = 256
-    BUDGET_BYTES = 64 * 1024
-
-    lo: int
-    hi: int
-    nbytes: int
-    index: bytes
-    pages: tuple[bytes, ...]
-
-    @property
-    def shift(self) -> int:
-        return self.PAGE_BYTES.bit_length() - 1
-
-    @property
-    def index_rows(self) -> tuple[str, ...]:
-        return self._bytes_rows(self.index, '    ')
-
-    @property
-    def page_rows(self) -> tuple[tuple[str, ...], ...]:
-        return tuple(self._bytes_rows(page, '        ') for page in self.pages)
-
-    @classmethod
-    def build(cls, tables: Mapping[str, TableDef]) -> Self:
-        """Assign each codepoint its break class, then verify every paged lookup."""
-        payload, lo, hi = GcbClassTable._payload(tables)
-        shift = cls.PAGE_BYTES.bit_length() - 1
-        mask = cls.PAGE_BYTES - 1
-        index, pool = GcbClassTable._paginate(payload, cls.PAGE_BYTES)
-        if len(pool) > 0x100:
-            raise ValueError('class pool does not fit a uint8_t index')
-        for ucs in range(lo, hi + 1):
-            offset = ucs - lo
-            got = pool[index[offset >> shift]][offset & mask]
-            if got != payload[offset]:
-                raise ValueError(f'class table mismatch at U+{ucs:04X}')
-        nbytes = len(index) + sum(len(page) for page in pool)
-        print(f'  GCB_CLASS (python): shift={shift} pages={len(pool)}, {nbytes} bytes')
-        if nbytes > cls.BUDGET_BYTES:
-            raise ValueError(f'class table is {nbytes} bytes, over the '
-                             f'{cls.BUDGET_BYTES} byte budget')
-        return cls(lo=lo, hi=hi, nbytes=nbytes, index=bytes(index), pages=tuple(pool))
-
-    @staticmethod
-    def _bytes_rows(data: bytes, indent: str) -> tuple[str, ...]:
-        per_row = 16
-        return tuple(
-            indent + "b'" + ''.join(f'\\x{value:02x}'
-                                    for value in data[offset:offset + per_row]) + "'"
-            for offset in range(0, len(data), per_row)
-        )
+def _build_grapheme_dfa(tables: Mapping[str, TableDef]) -> GraphemeDfa:
+    """Build the minimized grapheme boundary automaton from the parsed tables."""
+    gcb_tables = {
+        name: tables['GRAPHEME_' + name].as_value_ranges()
+        for name, _ in GCB_RANGE_TABLES
+    }
+    incb_tables = {
+        name: tables[name].as_value_ranges()
+        for name, _ in INCB_TABLES
+    }
+    return build(gcb_tables, tables['EXTENDED_PICTOGRAPHIC'].as_value_ranges(), incb_tables)
 
 
 @dataclass(frozen=True)
-class PythonGcbClassRenderCtx(RenderContext):
-    unicode_version: str
-    gcb: PythonGcbClassTable
+class GraphemeDfaRenderCtx(RenderContext):
+    dfa: GraphemeDfa
 
 
 @dataclass
-class PythonGcbClassRenderDef(RenderDefinition):
-    render_context: PythonGcbClassRenderCtx
+class GraphemeDfaPyRenderDef(RenderDefinition):
+    render_context: GraphemeDfaRenderCtx
 
     @classmethod
-    def new(cls, context: GraphemeTableRenderCtx) -> Self:
+    def new(cls, tables: Mapping[str, TableDef]) -> Self:
         return cls(
-            jinja_filename='gcb_class_table.py.j2',
-            output_filename=os.path.join(PATH_UP, 'wcwidth', 'table_gcb_class.py'),
-            render_context=PythonGcbClassRenderCtx(
-                unicode_version=context.unicode_version,
-                gcb=PythonGcbClassTable.build(context.tables),
-            ),
+            jinja_filename='grapheme_dfa.py.j2',
+            output_filename=os.path.join(PATH_UP, 'wcwidth', 'table_grapheme_dfa.py'),
+            render_context=GraphemeDfaRenderCtx(dfa=_build_grapheme_dfa(tables)),
         )
+
+
+@dataclass
+class CGraphemeDfaRenderDef(RenderDefinition):
+    render_context: GraphemeDfaRenderCtx
+
+    @classmethod
+    def new(cls, tables: Mapping[str, TableDef]) -> Self:
+        return cls(
+            jinja_filename='c_grapheme_dfa.c.j2',
+            output_filename=os.path.join(PATH_UP, 'libwcwidth', 'src', 'tables',
+                                         'table_grapheme_dfa.c'),
+            render_context=GraphemeDfaRenderCtx(dfa=_build_grapheme_dfa(tables)),
+        )
+
+    @property
+    def header_context(self) -> Mapping[str, Any]:
+        return {'grapheme_dfa': self.render_context.dfa}
 
 
 @dataclass
@@ -3040,8 +3011,7 @@ def python_defs(latest_version: UnicodeVersion) -> Iterator[RenderDefinition]:
         yield UnicodeTableRenderDef.new(f'{name}.py', fetch())
     grapheme_context = fetch_table_grapheme_data()
     yield GraphemeTableRenderDef.new('table_grapheme.py', grapheme_context)
-    yield PythonGcbClassRenderDef.new(grapheme_context)
-    yield GraphemeDfaPyRenderDef(JINJA_ENV, PATH_UP, grapheme_context.tables)
+    yield GraphemeDfaPyRenderDef.new(grapheme_context.tables)
     yield LineBreakTableRenderDef.new('table_linebreak.py', fetch_table_linebreak_data())
     kt = collect_term_programs().known_terminals
     yield MergedOverridesRenderDef.new([
@@ -3068,7 +3038,7 @@ def c_defs(latest_version: UnicodeVersion) -> Iterator[RenderDefinition]:
     linebreak_context = fetch_table_linebreak_data()
     yield LineBreakTableRenderDef.new('table_linebreak.c', linebreak_context)
     yield CGcbClassRenderDef.new(grapheme_context.tables)
-    yield CGraphemeDfaRenderDef(JINJA_ENV, PATH_UP, grapheme_context.tables)
+    yield CGraphemeDfaRenderDef.new(grapheme_context.tables)
     bitset_context = build_bitset_tables(table_contexts, grapheme_context, linebreak_context)
     yield BitsetTablesRenderDef.new(
         'c_bitset_tables.c.j2',

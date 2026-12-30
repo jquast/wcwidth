@@ -117,6 +117,29 @@ def test_grapheme_cluster_break_out_of_range(ucs):
     assert _grapheme_cluster_break(ucs) is GCB.OTHER
 
 
+@pytest.mark.parametrize(("ucs", "expected"), [
+    (0x000D, GCB.CR),
+    (0x000A, GCB.LF),
+    (0x0000, GCB.CONTROL),
+    (0x007F, GCB.CONTROL),
+    (0x00AD, GCB.CONTROL),   # SOFT HYPHEN
+    (0x200D, GCB.ZWJ),
+    (0x0301, GCB.EXTEND),
+    (0x0903, GCB.SPACING_MARK),
+    (0x0600, GCB.PREPEND),
+    (0x1100, GCB.L),
+    (0x1160, GCB.V),
+    (0x11A8, GCB.T),
+    (0xAC00, GCB.LV),
+    (0xAC01, GCB.LVT),
+    (0x1F1E6, GCB.REGIONAL_INDICATOR),
+    (0x0041, GCB.OTHER),     # 'A'
+])
+def test_grapheme_cluster_break_classification(ucs, expected):
+    """The break class lookup returns the UAX #29 value for representative codepoints."""
+    assert _grapheme_cluster_break(ucs) is expected
+
+
 @pytest.mark.parametrize(("input_str", "start", "end", "expected"), [
     ('abcdef', 2, None, ['c', 'd', 'e', 'f']),
     ('abcdef', 0, 4, ['a', 'b', 'c', 'd']),

@@ -118,23 +118,6 @@ predecode(const char *text, size_t len, uint32_t **cp_out, size_t **offsets_out,
 static gcb_t
 gcb_of(uint32_t ucs)
 {
-    /* Below U+0300 no Extend, ZWJ, Prepend, SpacingMark, Hangul or RI exists,
-     * so the class is one of four values and no table lookup is needed. */
-    if (ucs < 0x300) {
-        if (ucs == 0x0D) {
-            return GCB_CR;
-        }
-        if (ucs == 0x0A) {
-            return GCB_LF;
-        }
-        if (ucs == 0x00AD) { /* SOFT HYPHEN, the only Control in U+00A0..U+02FF */
-            return GCB_CONTROL;
-        }
-        if (ucs < 0x20 || (ucs >= 0x7F && ucs < 0xA0)) {
-            return GCB_CONTROL;
-        }
-        return GCB_OTHER;
-    }
     return (gcb_t) wcwidth_gcb_class(ucs);
 }
 

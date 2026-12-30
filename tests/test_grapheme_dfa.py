@@ -9,9 +9,19 @@ import pytest
 
 # local
 from wcwidth import table_grapheme_dfa as dfa
-from wcwidth.grapheme import iter_graphemes, _grapheme_cluster_break
+from wcwidth.grapheme import iter_graphemes
 # local
 from .test_grapheme import read_grapheme_break_test
+
+
+def _dfa_class(ucs):
+    """Return the grapheme class of a codepoint from the raw paged table."""
+    if ucs < dfa.GRAPHEME_CLASS_MIN or ucs > dfa.GRAPHEME_CLASS_MAX:
+        return 0
+    offset = ucs - dfa.GRAPHEME_CLASS_MIN
+    page = dfa.GRAPHEME_CLASS_INDEX[offset >> dfa.GRAPHEME_CLASS_SHIFT]
+    slot = (page << dfa.GRAPHEME_CLASS_SHIFT) + (offset & dfa.GRAPHEME_CLASS_MASK)
+    return dfa.GRAPHEME_CLASS_PAGES[slot]
 
 
 def _segments(text):
@@ -19,16 +29,7 @@ def _segments(text):
     cluster_start = 0
     result = []
     for index, char in enumerate(text):
-        ucs = ord(char)
-        if ucs < dfa.GRAPHEME_CLASS_MIN or ucs > dfa.GRAPHEME_CLASS_MAX:
-            cls = 0
-        else:
-            offset = ucs - dfa.GRAPHEME_CLASS_MIN
-            cls = dfa.GRAPHEME_CLASS_PAGES[
-                (dfa.GRAPHEME_CLASS_INDEX[offset >> dfa.GRAPHEME_CLASS_SHIFT]
-                 << dfa.GRAPHEME_CLASS_SHIFT)
-                + (offset & dfa.GRAPHEME_CLASS_MASK)
-            ]
+        cls = _dfa_class(ord(char))
         value = dfa.GRAPHEME_DFA_TRANSITIONS[cls * dfa.GRAPHEME_DFA_NSTATES + state]
         state = value & dfa.GRAPHEME_DFA_STATE_MASK
         if value & dfa.GRAPHEME_DFA_BREAK_BIT:
@@ -44,20 +45,6 @@ def test_dfa_grapheme_break_test(input_str, expected):
     assert _segments(input_str) == expected
 
 
-def test_dfa_class_table_matches_gcb():
-    for ucs in range(0x110000):
-        if ucs < dfa.GRAPHEME_CLASS_MIN or ucs > dfa.GRAPHEME_CLASS_MAX:
-            cls = 0
-        else:
-            offset = ucs - dfa.GRAPHEME_CLASS_MIN
-            cls = dfa.GRAPHEME_CLASS_PAGES[
-                (dfa.GRAPHEME_CLASS_INDEX[offset >> dfa.GRAPHEME_CLASS_SHIFT]
-                 << dfa.GRAPHEME_CLASS_SHIFT)
-                + (offset & dfa.GRAPHEME_CLASS_MASK)
-            ]
-        assert dfa.GRAPHEME_DFA_CLASS_GCB[cls] == int(_grapheme_cluster_break(ucs))
-
-
 def test_dfa_transition_table_shape():
     assert len(dfa.GRAPHEME_DFA_TRANSITIONS) == (
         len(dfa.GRAPHEME_DFA_CLASS_GCB) * dfa.GRAPHEME_DFA_NSTATES
@@ -69,13 +56,7 @@ def test_dfa_transition_table_shape():
 def test_dfa_ascii_class_table():
     assert len(dfa.GRAPHEME_CLASS_ASCII) == 0x80
     for ucs in range(0x80):
-        offset = ucs - dfa.GRAPHEME_CLASS_MIN
-        cls = dfa.GRAPHEME_CLASS_PAGES[
-            (dfa.GRAPHEME_CLASS_INDEX[offset >> dfa.GRAPHEME_CLASS_SHIFT]
-             << dfa.GRAPHEME_CLASS_SHIFT)
-            + (offset & dfa.GRAPHEME_CLASS_MASK)
-        ]
-        assert dfa.GRAPHEME_CLASS_ASCII[ucs] == cls
+        assert dfa.GRAPHEME_CLASS_ASCII[ucs] == _dfa_class(ucs)
 
 
 def test_dfa_matches_iter_graphemes():
