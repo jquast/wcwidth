@@ -256,6 +256,12 @@ def test_grapheme_boundary_before_cjk(benchmark):
     benchmark(wcwidth.grapheme_boundary_before, '日本語のテキスト', 4)
 
 
+def test_grapheme_boundary_before_long_cjk(benchmark):
+    """Benchmark grapheme_boundary_before() at the end of a long CJK run."""
+    text = '中' * 200
+    benchmark(wcwidth.grapheme_boundary_before, text, len(text))
+
+
 def test_iter_graphemes_reverse_ascii(benchmark):
     """Benchmark iter_graphemes_reverse() with ASCII text."""
     benchmark(lambda: list(wcwidth.iter_graphemes_reverse('hello world')))

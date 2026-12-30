@@ -131,6 +131,7 @@ def _iter_graphemes_python(
 
     end = min(end, length)
 
+    # Bind the table globals to locals, because local reads are faster than global reads.
     state = GRAPHEME_DFA_START
     cluster_start = start
     transitions = GRAPHEME_DFA_TRANSITIONS
@@ -174,6 +175,7 @@ def _find_cluster_start(text: str, pos: int) -> int:
     :param pos: Position to search before (exclusive).
     :returns: Start position of the grapheme cluster.
     """
+    # pylint: disable=too-many-locals,too-many-branches,too-complex
     target_cp = ord(text[pos - 1])
 
     # GB3: CR x LF - LF after CR is part of same cluster
@@ -210,13 +212,32 @@ def _find_cluster_start(text: str, pos: int) -> int:
 
     # Verify forward to find the actual cluster boundary
     cluster_start = safe_start
+    # Bind the table globals to locals, because local reads are faster than global reads.
     state = GRAPHEME_DFA_START
+    transitions = GRAPHEME_DFA_TRANSITIONS
+    nstates = GRAPHEME_DFA_NSTATES
+    state_mask = GRAPHEME_DFA_STATE_MASK
+    break_bit = GRAPHEME_DFA_BREAK_BIT
+    pages = GRAPHEME_CLASS_PAGES
+    index = GRAPHEME_CLASS_INDEX
+    ascii_classes = GRAPHEME_CLASS_ASCII
+    shift = GRAPHEME_CLASS_SHIFT
+    mask = GRAPHEME_CLASS_MASK
+    class_min = GRAPHEME_CLASS_MIN
+    class_max = GRAPHEME_CLASS_MAX
 
     for i in range(safe_start, pos):
-        cls = _grapheme_class(ord(text[i]))
-        value = GRAPHEME_DFA_TRANSITIONS[cls * GRAPHEME_DFA_NSTATES + state]
-        state = value & GRAPHEME_DFA_STATE_MASK
-        if value & GRAPHEME_DFA_BREAK_BIT:
+        ucs = ord(text[i])
+        if ucs < 0x80:
+            cls = ascii_classes[ucs]
+        elif ucs > class_max:
+            cls = 0
+        else:
+            offset = ucs - class_min
+            cls = pages[(index[offset >> shift] << shift) + (offset & mask)]
+        value = transitions[cls * nstates + state]
+        state = value & state_mask
+        if value & break_bit:
             cluster_start = i
 
     return cluster_start
