@@ -6,26 +6,26 @@
 #
 bashlex==0.18
     # via cibuildwheel
-bracex==3.2
+bracex==3.4
     # via cibuildwheel
 build==1.6.1
     # via cibuildwheel
-certifi==2026.10.23
+certifi==2026.11.20
     # via cibuildwheel
-cibuildwheel==4.3.4
+cibuildwheel==4.4.0
     # via -r requirements-wheels.in
 dependency-groups==1.3.2
     # via cibuildwheel
-filelock==4.2.4
+filelock==4.7.0
     # via cibuildwheel
-humanize==4.16.0
+humanize==4.17.0
     # via cibuildwheel
-packaging==26.3
+packaging==26.4
     # via
     #   build
     #   cibuildwheel
     #   dependency-groups
-platformdirs==4.13.5
+platformdirs==4.16.0
     # via cibuildwheel
 pyproject-hooks==1.3.3
     # via build
