@@ -1107,8 +1107,8 @@ def fetch_table_category_mc_data() -> UnicodeTableRenderCtx:
     Fetch Spacing Combining Mark (Mc) character table for the latest Unicode version.
 
     Characters with General_Category=Mc are combining marks that typically occupy a cell width when
-    following a base character, but are zero-width when standalone. This table is used for
-    context-aware width measurement.
+    following a base character, but are zero-width when standalone. This table is used for context-
+    aware width measurement.
     """
     table: dict[UnicodeVersion, TableDef] = {}
     version = fetch_unicode_versions()[-1]
@@ -1785,8 +1785,8 @@ class UnicodeDataFile:
     files from unicode.org first, if not existing or out-of-date.
 
     Because file modification times are used, you must re-fetch the local files
-    TestEmojiZWJSequences and TestEmojiVariationSequences with the CLI argument
-    '--no-check-last-modified'.
+    TestEmojiZWJSequences and TestEmojiVariationSequences with the CLI argument '--no-check-last-
+    modified'.
     """
 
     URL_UNICODE_DATA = 'https://www.unicode.org/Public/{version}/ucd/UnicodeData.txt'
