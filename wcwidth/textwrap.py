@@ -544,7 +544,8 @@ class SequenceTextWrapper(textwrap.TextWrapper):
                                 params=continuation_params,
                                 terminator=new_state.terminator,
                             ).make_open()
-                            line_content = line_content.replace(old_open, new_open, 1)
+                            # The active link is the last one, even if its URL was used earlier.
+                            line_content = new_open.join(line_content.rsplit(old_open, 1))
 
                         # Update state for next line, using computed params
                         hyperlink_state = HyperlinkParams(
