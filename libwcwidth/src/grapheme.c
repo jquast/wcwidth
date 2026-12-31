@@ -277,7 +277,7 @@ wcwidth_grapheme_next_u32(wcwidth_grapheme_iter_t *iter, size_t *out_len)
 
 /*
  * Codepoint index of the start of the cluster containing *cp_pos*.  Steps back
- * to a certain cluster start (ASCII or a CONTROL, at most MAX_GRAPHEME_SCAN
+ * to a certain cluster start (a plain base or CONTROL, at most MAX_GRAPHEME_SCAN
  * away), then re-derives the boundaries forward.
  */
 static size_t
@@ -319,10 +319,15 @@ cluster_start_index(const uint32_t *cp, size_t cp_count, size_t cp_pos)
     safe_start = cp_pos;
     while (safe_start > 0) {
         uint32_t scp = cp[safe_start];
-        if (0x20 <= scp && scp < 0x7F) {
-            /* GB9b: include prepends before an ASCII base with extenders. */
-            while (safe_start > 0 && gcb_of(cp[safe_start - 1]) == GCB_PREPEND) {
+        /* DFA class zero is Other without Extended_Pictographic or InCB.
+         * Only a preceding Prepend can join such a base (GB9b). */
+        if (wcwidth_grapheme_class(scp) == 0) {
+            while (safe_start > 0 && cp[safe_start - 1] >= 0x80
+                   && gcb_of(cp[safe_start - 1]) == GCB_PREPEND) {
                 safe_start--;
+            }
+            if (safe_start == cp_pos) {
+                return safe_start;
             }
             break;
         }
