@@ -65,6 +65,10 @@ class GCB(IntEnum):
 _GCB_BY_VALUE = tuple(GCB)
 
 
+# A cache hit is about twice as fast as the paged lookup. The main iterator uses
+# the automaton class table directly. This cache serves boundary_before and the
+# reverse scans, which visit the same codepoints again.
+@lru_cache(maxsize=1024)
 def _grapheme_class(ucs: int) -> int:
     """Return the grapheme class for a codepoint."""
     if 0 <= ucs < 0x80:
@@ -78,10 +82,6 @@ def _grapheme_class(ucs: int) -> int:
     ]
 
 
-# A cache hit is about twice as fast as the paged lookup. The main iterator uses
-# the automaton class table directly. This cache serves boundary_before and the
-# reverse scans, which visit the same codepoints again.
-@lru_cache(maxsize=1024)
 def _grapheme_cluster_break(ucs: int) -> GCB:
     """Return the Grapheme_Cluster_Break property for a codepoint."""
     return _GCB_BY_VALUE[GRAPHEME_DFA_CLASS_GCB[_grapheme_class(ucs)]]
@@ -197,13 +197,19 @@ def _find_cluster_start(text: str, pos: int) -> int:
     safe_start = pos - 1
     while safe_start > 0:
         cp = ord(text[safe_start])
-        if 0x20 <= cp < 0x7F:
-            # GB9b: include prepends before an ASCII base with extenders.
-            while (safe_start > 0 and
-                   _grapheme_cluster_break(ord(text[safe_start - 1])) == GCB.PREPEND):
+        # DFA class zero is Other without Extended_Pictographic or InCB.
+        # Only a preceding Prepend can join such a base (GB9b).
+        cls = _grapheme_class(cp)
+        if cls == 0:
+            while safe_start > 0:
+                prev_cp = ord(text[safe_start - 1])
+                if prev_cp < 0x80 or _grapheme_cluster_break(prev_cp) != GCB.PREPEND:
+                    break
                 safe_start -= 1
+            if safe_start == pos - 1:
+                return safe_start
             break
-        if _grapheme_cluster_break(cp) == GCB.CONTROL:  # GB4
+        if GRAPHEME_DFA_CLASS_GCB[cls] == GCB.CONTROL:  # GB4
             break
         if pos - safe_start >= MAX_GRAPHEME_SCAN:
             safe_start = 0

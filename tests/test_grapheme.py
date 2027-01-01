@@ -442,9 +442,11 @@ def test_iter_graphemes_window_extension(input_str, start, expected):
     '\u0600a\u0301',
     '\u0600\u0600a\u0301',
     '\u0600a\u0301\u0308',
+    '\u0600中\u0301',
+    '\u0600\U00100000\u0301',
 ])
-def test_reverse_prepend_ascii_with_extenders(cluster):
-    """Keep prepends with ASCII bases and trailing extenders."""
+def test_reverse_prepend_with_extenders(cluster):
+    """Keep prepends with base characters and trailing extenders."""
     text = 'x' + cluster
     assert list(iter_graphemes_reverse(text)) == [cluster, 'x']
     assert grapheme_boundary_before(text, len(text)) == 1
