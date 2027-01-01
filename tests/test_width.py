@@ -233,6 +233,36 @@ def test_zwj_with_non_emoji_chars():
     assert wcwidth.width("\u263A\u200Da\uFE0F" * 10) == 20
 
 
+def test_zwj_before_escape_sequence():
+    """A ZWJ must not consume a following ESC or other control character.
+
+    The ZWJ branch used to skip the next character unconditionally, so
+    when that character was ESC the rest of the escape sequence was
+    measured as printable text: width('a\\u200d\\x1b[0m') returned 4
+    instead of 1.  clip() can produce such a string itself when it cuts
+    a colored ZWJ cluster and appends the SGR reset.
+    """
+    assert wcwidth.width("a\u200d\x1b[0m") == 1
+    assert wcwidth.width("\x1b[31ma\u200d\x1b[0m") == 1
+    assert wcwidth.width("\U0001F468\u200d\U0001F469\u200d\x1b[0m") == 2
+    assert wcwidth.width("a\u200d\x1b[31mX") == 2
+    # Other control characters after a ZWJ keep their usual effect.
+    assert wcwidth.width("a\u200d\tb") == 9  # tab advances to column 8, then 'b'
+    assert wcwidth.width("a\u200d\bb") == 1  # backspace overwrites 'a'
+    with pytest.raises(ValueError):
+        wcwidth.width("a\u200d\nb", control_codes='strict')
+    # wcswidth() reports control characters with -1, ZWJ or not.
+    assert wcwidth.wcswidth("a\u200d\x1b[0m") == -1
+    assert wcwidth.wcswidth("a\u200d\tb") == -1
+    # 'ignore' mode strips the sequence, but the ZWJ still must not join
+    # across it; same for long strings taking the ignore fast path.
+    assert wcwidth.width("a\u200d\x1b[31mX", control_codes='ignore') == 2
+    assert wcwidth.width("a" * 25 + "\u200d\x1b[31mX") == 26
+    # The string clip() returns for a 2-cell clip measures 2 cells wide.
+    clipped = wcwidth.clip("\x1b[31m\u2764\ufe0f\u200d\u05d0\x1b[0m", 0, 2)
+    assert wcwidth.width(clipped) == 2
+
+
 def test_vs16_after_control_chars():
     """VS16 after control characters does not apply (not adjacent)."""
     # When VS16 is separated from a potential emoji by control characters or escape sequences,
