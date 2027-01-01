@@ -50,7 +50,7 @@ jobs:
         with:
           submodules: true
 
-      - uses: pypa/cibuildwheel@v4.3.5
+      - uses: pypa/cibuildwheel@v4.4.0
         env:
           CIBW_ARCHS: ${{ matrix.archs }}
 
