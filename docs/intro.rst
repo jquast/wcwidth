@@ -99,6 +99,7 @@ Some examples:
 - a non-recommended emoji sequence `#134`_, discussion `#203`_.
 - OSC 8 hyperlink using custom metadata `#325`_.
 - OSC 8 hyperlink without any link `#346`_.
+- Do not let a ZWJ swallow a following escape sequence in width()/wcswidth() `#366`_
 
 Support for non-recommended sequences varies between terminals, and the permutations of "possible,
 but unlikely" combining, variation, joiner, and terminal sequences are too many to enumerate with
@@ -558,6 +559,7 @@ https://wcwidth.readthedocs.io/en/latest/related.html
 .. _#309: https://github.com/jquast/wcwidth/pull/309
 .. _#325: https://github.com/jquast/wcwidth/pull/325
 .. _#346: https://github.com/jquast/wcwidth/pull/346
+.. _#366: https://github.com/jquast/wcwidth/pull/366
 .. _`textwrap.wrap()`: https://docs.python.org/3/library/textwrap.html#textwrap.wrap
 .. _`str.ljust()`: https://docs.python.org/3/library/stdtypes.html#str.ljust
 .. _`str.rjust()`: https://docs.python.org/3/library/stdtypes.html#str.rjust
