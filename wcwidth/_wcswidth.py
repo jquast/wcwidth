@@ -136,7 +136,12 @@ def wcswidth(
             elif idx + 1 < end:
                 last_measured_w = 0
                 prev_was_virama = False
-                idx += 2
+                # Do not consume a following control character (e.g. ESC):
+                # it is not part of the joined cluster, and measuring it
+                # here would both hide it and count any escape sequence
+                # after it as printable text.
+                nxt = ord(pwcs[idx + 1])
+                idx += 1 if nxt < 0x20 or 0x7F <= nxt < 0xA0 else 2
             else:
                 prev_was_virama = False
                 idx += 1
@@ -332,7 +337,9 @@ def wcstwidth(
                 # VS16 already set last_measured_idx = -2, blocking further VS16.
                 last_measured_w = 0
                 prev_was_virama = False
-                idx += 2
+                # Do not consume a following control character (see wcswidth).
+                nxt = ord(pwcs[idx + 1])
+                idx += 1 if nxt < 0x20 or 0x7F <= nxt < 0xA0 else 2
             else:
                 prev_was_virama = False
                 idx += 1

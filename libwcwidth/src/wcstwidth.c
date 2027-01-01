@@ -125,10 +125,11 @@ wcstwidth_u32(const uint32_t *cp, size_t n, int ambiguous_width, const char *ter
                         continue;
                     }
                 }
-                /* No override; ZWJ breaks VS16/VS15 adjacency. */
+                /* No override; ZWJ breaks VS16/VS15 adjacency.  Do not
+                 * consume a following control character (see wcswidth). */
                 last_measured_w = 0;
                 prev_was_virama = false;
-                idx += 2;
+                idx += (cp[idx + 1] < 0x20 || (cp[idx + 1] >= 0x7F && cp[idx + 1] < 0xA0)) ? 1 : 2;
             }
             else {
                 prev_was_virama = false;

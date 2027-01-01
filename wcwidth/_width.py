@@ -59,6 +59,18 @@ def _width_ignored_codes(text: str, ambiguous_width: int = 1,
 
     Strips escape sequences and control characters, then measures remaining text.
     """
+    if '\u200d' in text:
+        # A ZWJ right before an escape sequence or control character does
+        # not join across it (see width()).  Stripping would remove that
+        # break and let the ZWJ swallow the next printable character, so
+        # leave a zero-width space behind for the ZWJ to consume instead.
+        # This also covers long 'parse' strings downgraded to this path.
+        text = ''.join(
+            char + ('\u200b' if char == '\u200d' and idx + 1 < len(text)
+                    and (ord(text[idx + 1]) < 0x20
+                         or 0x7F <= ord(text[idx + 1]) < 0xA0) else '')
+            for idx, char in enumerate(text)
+        )
     if term_program is False:
         return wcswidth(
             strip_sequences(text).translate(_CONTROL_CHAR_TABLE),
@@ -393,7 +405,13 @@ def width(
                 # VS16 already set last_measured_idx = -2, blocking further VS16.
                 last_measured_w = 0
                 prev_was_virama = False
-                idx += 2
+                # Do not consume a following control character (e.g. ESC):
+                # it is not part of the joined cluster, and skipping it
+                # would count the rest of its escape sequence (or lose a
+                # tab/backspace) as printable text.  Let the loop handle
+                # it on the next iteration instead.
+                nxt = ord(text[idx + 1])
+                idx += 1 if nxt < 0x20 or 0x7F <= nxt < 0xA0 else 2
             else:
                 prev_was_virama = False
                 idx += 1
