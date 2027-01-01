@@ -262,7 +262,8 @@ strip_controls(const char *text, size_t text_len, char *out, size_t out_cap, siz
 }
 
 static int
-_width_ignore(const char *text, size_t n, int ambiguous_width, const char *term_program, int *error)
+_width_ignore_inner(const char *text, size_t n, int ambiguous_width, const char *term_program,
+                    int *error)
 {
     char stripped[WCWIDTH_STRIP_SCRATCH];
     size_t stripped_len = 0;
@@ -325,6 +326,75 @@ _width_ignore(const char *text, size_t n, int ambiguous_width, const char *term_
             return wcstwidth_u8(ctrl_stripped, ctrl_stripped_len, ambiguous_width, term_program);
         }
         return wcswidth_u8(ctrl_stripped, ctrl_stripped_len, ambiguous_width);
+    }
+}
+
+/*
+ * 'ignore' mode strips escape sequences and controls before measuring.
+ * A ZWJ right before one does not join across it, but stripping would
+ * remove that break and let the ZWJ swallow the next printable character,
+ * so leave a zero-width space (U+200B) behind for it to consume instead,
+ * as the Python implementation does.  The escape strip runs first inside
+ * _width_ignore_inner(), so the placeholder has to be inserted on the
+ * original text, before that information is lost.
+ */
+static int
+_width_ignore(const char *text, size_t n, int ambiguous_width, const char *term_program, int *error)
+{
+    size_t i;
+    size_t insertions = 0;
+
+    for (i = 0; i + 2 < n; i++) {
+        if ((unsigned char) text[i] == 0xE2 && (unsigned char) text[i + 1] == 0x80
+            && (unsigned char) text[i + 2] == 0x8D && i + 3 < n) {
+            unsigned char next = (unsigned char) text[i + 3];
+            if (next < 0x20 || next == 0x7F
+                || (next == 0xC2 && i + 4 < n && (unsigned char) text[i + 4] >= 0x80
+                    && (unsigned char) text[i + 4] <= 0x9F)) {
+                insertions++;
+            }
+        }
+    }
+    if (insertions == 0) {
+        return _width_ignore_inner(text, n, ambiguous_width, term_program, error);
+    }
+    {
+        char *expanded;
+        size_t src = 0;
+        size_t dst = 0;
+        int result;
+
+        if (n > SIZE_MAX - insertions * 3) {
+            return -1;
+        }
+        expanded = (char *) malloc(n + insertions * 3);
+        if (expanded == NULL) {
+            return -1;
+        }
+        while (src < n) {
+            bool zwj_before_control = false;
+            if (src + 2 < n && (unsigned char) text[src] == 0xE2
+                && (unsigned char) text[src + 1] == 0x80
+                && (unsigned char) text[src + 2] == 0x8D && src + 3 < n) {
+                unsigned char next = (unsigned char) text[src + 3];
+                zwj_before_control = next < 0x20 || next == 0x7F
+                                     || (next == 0xC2 && src + 4 < n
+                                         && (unsigned char) text[src + 4] >= 0x80
+                                         && (unsigned char) text[src + 4] <= 0x9F);
+            }
+            expanded[dst++] = text[src++];
+            if (zwj_before_control) {
+                /* Copy the rest of the ZWJ, then the U+200B placeholder. */
+                expanded[dst++] = text[src++];
+                expanded[dst++] = text[src++];
+                expanded[dst++] = (char) 0xE2;
+                expanded[dst++] = (char) 0x80;
+                expanded[dst++] = (char) 0x8B;
+            }
+        }
+        result = _width_ignore_inner(expanded, dst, ambiguous_width, term_program, error);
+        free(expanded);
+        return result;
     }
 }
 
@@ -499,6 +569,15 @@ strip_ignore_u32(const uint32_t *cp, size_t n, uint32_t *out, size_t out_cap)
                                 out[written] = t;
                             }
                             written++;
+                            /* A ZWJ before a dropped control must not join
+                             * across it (see _width_ignore). */
+                            if (t == 0x200D && k + 1 < n
+                                && (cp[k + 1] < 0x20 || (cp[k + 1] >= 0x7f && cp[k + 1] <= 0x9f))) {
+                                if (written < out_cap) {
+                                    out[written] = 0x200B;
+                                }
+                                written++;
+                            }
                         }
                     }
                 }
@@ -515,6 +594,15 @@ strip_ignore_u32(const uint32_t *cp, size_t n, uint32_t *out, size_t out_cap)
                 out[written] = ucs;
             }
             written++;
+            /* A ZWJ before a stripped control or escape sequence must
+             * not join across it (see _width_ignore). */
+            if (ucs == 0x200D && idx + 1 < n
+                && (cp[idx + 1] < 0x20 || (cp[idx + 1] >= 0x7f && cp[idx + 1] <= 0x9f))) {
+                if (written < out_cap) {
+                    out[written] = 0x200B;
+                }
+                written++;
+            }
         }
         idx++;
     }
@@ -852,11 +940,17 @@ _width_parse(const char *text, size_t n, bool strict, int tabsize, int ambiguous
                     prev_was_virama = false;
                     idx += consumed;
                     {
-                        /* Skip the next codepoint (they form a zero-width unit). */
+                        /* Skip the next codepoint (they form a zero-width
+                         * unit), unless it is a control character (e.g.
+                         * ESC): skipping it would count the rest of its
+                         * escape sequence as printable text, so let the
+                         * loop handle it on the next iteration. */
                         uint32_t next_ucs;
                         size_t next_consumed =
                             wcwidth_utf8_decode_single(text + idx, n - idx, &next_ucs);
-                        idx += next_consumed;
+                        if (next_ucs >= 0x20 && !(next_ucs >= 0x7F && next_ucs < 0xA0)) {
+                            idx += next_consumed;
+                        }
                     }
                 }
                 else {
@@ -1481,10 +1575,13 @@ _width_parse_u32(const uint32_t *cp, size_t n, bool strict, int tabsize, int amb
                     }
                 }
                 /* No override; ZWJ breaks VS16/VS15 adjacency.  ZWJ + next
-                 * codepoint form a zero-width unit. */
+                 * codepoint form a zero-width unit, unless that codepoint
+                 * is a control character (e.g. ESC): skipping it would
+                 * count the rest of its escape sequence as printable
+                 * text, so let the loop handle it next iteration. */
                 last_measured_w = 0;
                 prev_was_virama = false;
-                idx += 2;
+                idx += (cp[idx + 1] < 0x20 || (cp[idx + 1] >= 0x7F && cp[idx + 1] < 0xA0)) ? 1 : 2;
             }
             else {
                 prev_was_virama = false;

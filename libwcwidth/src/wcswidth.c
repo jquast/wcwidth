@@ -67,7 +67,10 @@ wcswidth_u32(const uint32_t *cp, size_t n, int ambiguous_width)
             else if (idx + 1 < n) {
                 last_measured_w = 0;
                 prev_was_virama = false;
-                idx += 2;
+                /* Do not consume a following control character (e.g. ESC):
+                 * it is not part of the joined cluster, and skipping it
+                 * would hide it from the -1 control check below. */
+                idx += (cp[idx + 1] < 0x20 || (cp[idx + 1] >= 0x7F && cp[idx + 1] < 0xA0)) ? 1 : 2;
             }
             else {
                 prev_was_virama = false;
