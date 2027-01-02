@@ -319,3 +319,21 @@ def test_extended_color_mixed_format_edge_cases():
 def test_propagate_sgr_preserves_embedded_nul(lines, expected):
     """propagate_sgr() preserves content after embedded NUL bytes."""
     assert propagate_sgr(lines) == expected
+
+
+@pytest.mark.parametrize('color, restored', [
+    ('58;5;0', '58:5:0'),
+    ('58;5:42', '58:5:42'),
+    ('58;2;0;31;1', '58:2:0:31:1'),
+    ('58:2::255:0:0', '58:2:0:255:0:0'),
+])
+def test_wrap_underline_color(color, restored):
+    """Underline color components must not reset or change other attributes."""
+    lines = wrap(f'\x1b[4;{color}mone two', 3)
+    assert lines[1] == f'\x1b[4;{restored}mtwo\x1b[0m'
+
+
+def test_wrap_reset_underline_color():
+    """SGR 59 resets only the underline color."""
+    lines = wrap('\x1b[4;58;5;1;59mone two', 3)
+    assert lines[1] == '\x1b[4mtwo\x1b[0m'
