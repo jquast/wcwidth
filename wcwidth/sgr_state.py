@@ -54,6 +54,8 @@ class _SGR(IntEnum):
     BG_WHITE = 47
     BG_EXTENDED = 48
     BG_DEFAULT = 49
+    UNDERLINE_COLOR = 58
+    UNDERLINE_COLOR_DEFAULT = 59
     FG_BRIGHT_BLACK = 90
     FG_BRIGHT_WHITE = 97
     BG_BRIGHT_BLACK = 100
@@ -88,6 +90,7 @@ class _SGRState(NamedTuple):
     :param strikethrough: Strikethrough attribute (SGR 9).
     :param double_underline: Double underline attribute (SGR 21).
     :param foreground: Foreground color as tuple of SGR params, or None for default.
+    :param underline_color: Underline color (SGR 58), or None for default.
     :param background: Background color as tuple of SGR params, or None for default.
     """
 
@@ -103,6 +106,7 @@ class _SGRState(NamedTuple):
     double_underline: bool = False
     foreground: tuple[int, ...] | None = None
     background: tuple[int, ...] | None = None
+    underline_color: tuple[int, ...] | None = None
 
 
 # Default state with no attributes set
@@ -119,7 +123,8 @@ def _sgr_state_is_active(state: _SGRState) -> bool:
     return (state.bold or state.dim or state.italic or state.underline
             or state.blink or state.rapid_blink or state.inverse or state.hidden
             or state.strikethrough or state.double_underline
-            or state.foreground is not None or state.background is not None)
+            or state.foreground is not None or state.background is not None
+            or state.underline_color is not None)
 
 
 def _color_params_to_str(color: tuple[int, ...]) -> str:
@@ -128,12 +133,13 @@ def _color_params_to_str(color: tuple[int, ...]) -> str:
 
     ``38:2:<colour space id>:R:G:B`` carries a colour space element that the legacy
     ``38;2;R;G;B`` form has no slot for, so joining it with ``;`` would shift R, G and B
-    one position and leave a trailing parameter.
+    one position and leave a trailing parameter. Underline colors use the colon form
+    so that their components stay grouped with SGR 58.
 
     :param color: Color parameters as parsed by :func:`_parse_sgr_params`.
     :returns: Parameter string for embedding in an SGR sequence.
     """
-    if len(color) > 5 and color[1] == 2:
+    if color[0] == _SGR.UNDERLINE_COLOR or (len(color) > 5 and color[1] == 2):
         return ':'.join(str(p) for p in color)
     return ';'.join(str(p) for p in color)
 
@@ -163,12 +169,14 @@ def _sgr_state_to_sequence(state: _SGRState) -> str:
         params.append(_color_params_to_str(state.foreground))
     if state.background is not None:
         params.append(_color_params_to_str(state.background))
+    if state.underline_color is not None:
+        params.append(_color_params_to_str(state.underline_color))
 
     return f'\x1b[{";".join(params)}m'
 
 
 def _is_hybrid_color(item: tuple[int, ...]) -> bool:
-    """Return True when *item* is a colon color that pairs with a 38/48 base."""
+    """Return True when *item* is a colon color that pairs with a 38/48/58 base."""
     mode, *components = item
     return (mode == 5 and len(components) == 1) or (
         mode == 2 and len(components) in (3, 4)
@@ -193,7 +201,7 @@ def _merge_hybrid_colors(params: list[int | tuple[int, ...]]) -> list[int | tupl
         mode_item = params[index + 1] if index + 1 < len(params) else None
         if (
             isinstance(base, int)
-            and base in (_SGR.FG_EXTENDED, _SGR.BG_EXTENDED)
+            and base in (_SGR.FG_EXTENDED, _SGR.BG_EXTENDED, _SGR.UNDERLINE_COLOR)
             and isinstance(mode_item, tuple)
             and _is_hybrid_color(mode_item)
         ):
@@ -243,7 +251,7 @@ def _parse_extended_color(
     Parse extended color (256-color or RGB) from parameter iterator.
 
     :param params: Iterator of remaining SGR parameters (semicolon-separated format).
-    :param base: Base code (38 for foreground, 48 for background).
+    :param base: Base code (38 for foreground, 48 for background, 58 for underline).
     :returns: Color tuple like (38, 5, N) or (38, 2, R, G, B), or None if malformed.
     """
     try:
@@ -287,6 +295,8 @@ def _sgr_state_apply(state: _SGRState,
             elif len(p) >= 2 and p[0] == _SGR.BG_EXTENDED:
                 # Background: (48, 2, [colorspace,] R, G, B) or (48, 5, N)
                 state = state._replace(background=p)
+            elif len(p) >= 2 and p[0] == _SGR.UNDERLINE_COLOR:
+                state = state._replace(underline_color=p)
             continue
         if p == _SGR.RESET:
             state = _SGR_STATE_DEFAULT
@@ -337,6 +347,8 @@ def _sgr_state_apply(state: _SGRState,
             state = state._replace(foreground=None)
         elif p == _SGR.BG_DEFAULT:
             state = state._replace(background=None)
+        elif p == _SGR.UNDERLINE_COLOR_DEFAULT:
+            state = state._replace(underline_color=None)
         # Extended colors (semicolon-separated format)
         elif p == _SGR.FG_EXTENDED:
             if color := _parse_extended_color(params, _SGR.FG_EXTENDED):
@@ -344,6 +356,9 @@ def _sgr_state_apply(state: _SGRState,
         elif p == _SGR.BG_EXTENDED:
             if color := _parse_extended_color(params, _SGR.BG_EXTENDED):
                 state = state._replace(background=color)
+        elif p == _SGR.UNDERLINE_COLOR:
+            if color := _parse_extended_color(params, _SGR.UNDERLINE_COLOR):
+                state = state._replace(underline_color=color)
     return state
 
 
